@@ -419,47 +419,86 @@ function copyResults() {
     .catch(() => toast(state.lang === 'fa' ? 'کپی ناموفق بود' : 'Copy failed', 'error'));
 }
 
+/* ---------- PDF export (V5.4 rewrite) ---------- */
+
+/* A canvas taller than iOS Safari's ~16,384px renders blank past that line, and
+   Chrome allocates the whole bitmap whether it paints it or not, so the scale is
+   derived from the element height to keep every capture inside that budget. */
+const PDF_MAX_CANVAS_HEIGHT = 16000;
+/* Full A4 (297mm) with 8mm margins on every side; the old 295mm constant made
+   the last page sit 2mm off the bottom of every other one. */
+const PDF_PAGE_W = 210, PDF_PAGE_H = 297, PDF_MARGIN = 8;
+const PDF_JPEG_QUALITY = 0.92;
+/* Set while a capture is running: the download button is disabled, but the
+   keyboard shortcut / double click would still re-enter the function. */
+let pdfBusy = false;
+
+/* html2canvas-pro replaces the stale 1.4.1 build (same window.html2canvas
+   global): it parses the modern CSS color functions and backdrop filters the
+   old parser silently dropped, so glass panels stop coming out flat black.
+   document.fonts.ready first, or the capture races the webfont swap and bakes
+   fallback glyphs into the PDF. */
+async function captureResultsCanvas(results) {
+  if (document.fonts?.ready) { try { await document.fonts.ready; } catch { /* non-fatal */ } }
+  const scale = Math.min(2, Math.max(1, PDF_MAX_CANVAS_HEIGHT / Math.max(1, results.scrollHeight)));
+  const canvas = await window.html2canvas(results, {
+    scale,
+    useCORS: true,
+    logging: false,
+    backgroundColor: state.theme === 'dark' ? '#070b14' : '#f8f9fa',
+  });
+  if (!canvas || canvas.height < 50 || canvas.width < 50) throw new Error('blank capture');
+  return canvas;
+}
+
+/* Slices the capture into A4 pages with real margins. Each page draws one
+   window of the JPEG instead of the whole image at a huge negative offset, so
+   no page ever carries overlapping content, and jsPDF embeds the bitmap once
+   for every page that references it (shared `alias`). */
+function renderCanvasToPdf(pdf, canvas) {
+  const usableW = PDF_PAGE_W - PDF_MARGIN * 2;
+  const usableH = PDF_PAGE_H - PDF_MARGIN * 2;
+  const imgH = (canvas.height * usableW) / canvas.width;
+  const jpeg = canvas.toDataURL('image/jpeg', PDF_JPEG_QUALITY);
+  const pages = Math.max(1, Math.ceil(imgH / usableH));
+  const label = `${state.data.info?.symbol || 'crypto'} · ${new Date().toISOString().slice(0, 10)}`;
+  for (let i = 0; i < pages; i++) {
+    if (i > 0) pdf.addPage();
+    pdf.addImage(jpeg, 'JPEG', PDF_MARGIN, PDF_MARGIN - i * usableH, usableW, imgH, 'analysis-capture');
+    pdf.setFontSize(8);
+    pdf.setTextColor(128);
+    pdf.text(label, PDF_MARGIN, PDF_PAGE_H - 3);
+    pdf.text(`${i + 1} / ${pages}`, PDF_PAGE_W - PDF_MARGIN, PDF_PAGE_H - 3, { align: 'right' });
+  }
+}
+
 async function downloadPDF() {
-  const { jsPDF } = window.jspdf || {};
   const results = $('results');
-  if (!jsPDF || results.hidden) { toast(T[state.lang].noData, 'info'); return; }
+  const btn = $('downloadBtn');
+  if (pdfBusy) return;
+  if (!window.html2canvas || !window.jspdf || results.hidden) { toast(T[state.lang].noData, 'info'); return; }
+  pdfBusy = true;
+  btn?.setAttribute('disabled', '');
   toast(T[state.lang].pdfPreparing, 'info');
   document.body.classList.add('pdf-mode');
   try {
-    // FIX vs legacy: no allowTaint (which tainted the canvas and made
-    // toDataURL throw SecurityError). useCORS only; on failure fall back to
-    // a text-only PDF of the AI report.
-    const canvas = await window.html2canvas(results, {
-      scale: 2,
-      useCORS: true,
-      logging: false,
-      backgroundColor: state.theme === 'dark' ? '#070b14' : '#f8f9fa',
-    });
-    const imgData = canvas.toDataURL('image/png');
-    const pdf = new jsPDF('p', 'mm', 'a4');
-    const w = 210, h = 295;
-    const imgH = (canvas.height * w) / canvas.width;
-    let left = imgH, pos = 0;
-    pdf.addImage(imgData, 'PNG', 0, pos, w, imgH);
-    left -= h;
-    while (left >= 0) { pos = left - imgH; pdf.addPage(); pdf.addImage(imgData, 'PNG', 0, pos, w, imgH); left -= h; }
+    const canvas = await captureResultsCanvas(results);
+    const pdf = new window.jspdf.jsPDF('p', 'mm', 'a4');
+    renderCanvasToPdf(pdf, canvas);
     pdf.save(`${state.data.info?.symbol || 'crypto'}_analysis_${new Date().toISOString().slice(0, 10)}.pdf`);
     toast(T[state.lang].pdfDone, 'success');
   } catch (e) {
-    console.warn('html2canvas failed, using text PDF fallback:', e);
-    const pdf = new jsPDF();
-    const text = (state.data.report || '').replace(/[#*_>`]/g, '');
-    const lines = pdf.splitTextToSize(text, 180);
-    let page = 1;
-    pdf.setFontSize(10);
-    lines.forEach((line, i) => {
-      if (i % 55 === 0 && i > 0) pdf.addPage();
-      pdf.text(line, 15, 15 + (i % 55) * 5);
-    });
-    pdf.save(`${state.data.info?.symbol || 'crypto'}_analysis.md.pdf`);
-    toast(T[state.lang].pdfDone, 'success');
+    /* The old fallback pasted the raw markdown into jsPDF's default font, which
+       cannot shape Persian — broken glyphs on every RTL line. The browser's own
+       print pipeline shapes every script correctly and already has a full print
+       stylesheet (media print rules), so "Save as PDF" there is the fallback. */
+    console.warn('Canvas PDF failed, falling back to the print dialog:', e);
+    toast(T[state.lang].pdfFallback, 'info', 6000);
+    window.print();
   } finally {
     document.body.classList.remove('pdf-mode');
+    btn?.removeAttribute('disabled');
+    pdfBusy = false;
   }
 }
 
