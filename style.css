@@ -899,6 +899,12 @@ body.pdf-mode .topbar-actions, body.pdf-mode .report-toolbar { display: none; }
   .fc-values, .fc-values-row, .fc-values-dot, .fc-values-num, .fc-values-src { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .fc-values, .fc-values-row { box-shadow: none; }
 }
+/* html2canvas(-pro) falls back to per-glyph text drawing whenever computed
+   letter-spacing is non-zero, which destroys Arabic-script shaping (joined
+   forms, ligatures, ZWNJ). Force spacing off for the capture only: the live
+   UI keeps its design, the PDF gets native word-level shaping. */
+body.pdf-mode,
+body.pdf-mode * { letter-spacing: 0 !important; }
 body.pdf-mode .src-chip { box-shadow: none; max-width: 100%; }
 body.pdf-mode .src-chip .src-path { max-width: none; overflow: visible; text-overflow: clip; white-space: normal; }
 body.pdf-mode .stream-cursor { display: none; }
