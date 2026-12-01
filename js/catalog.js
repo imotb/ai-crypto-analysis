@@ -175,6 +175,15 @@ export const CRYPTOS = [
   { c: 'anthropic-xstock', t: 'ANTX', i: 'anthropic-xstock', en: 'Anthropic xStock', fa: 'آنتروپیک استاک', cg: 'anthropic-xstock', cp: null, tv: 'KUCOIN:ANTXUSDT' },
   { c: 'international-business-machines-xstock', t: 'IBMX', i: 'international-business-machines-xstock', en: 'IBM xStock', fa: 'آیبیام استاک', cg: 'international-business-machines-xstock', cp: 'ibmx-international-business-machines-tokenized-stock-xstock', tv: 'KRAKEN:IBMXUSD' },
   { c: 'spacex-bstocks-tokenized-stock', t: 'SPCXB', i: 'spacex-bstocks-tokenized-stock', en: 'SpaceX (bStocks Tokenized)', fa: 'اسپیسایکس استاک', cg: 'spacex-bstocks-tokenized-stock', cp: 'spcxb-spacex-tokenized-bstocks', tv: 'BINANCE:SPCXBUSDT' },
+  /* Added in V5.4 — INTCX, verified against the live APIs on 2026-11-28.
+     CoinGecko's slug is `intel-xstock` (the TrustWallet page path
+     `intel-tokenized-stock-xstock` does NOT exist as a CoinGecko id), and
+     CoinPaprika has no INTCX listing at all, hence `cp: null` like ANTX.
+     Kraken/Binance/MEXC/Gate/Bybit carry no INTCX pair; the only spot venue is
+     KuCoin under its "Stocks" market, so the chart pins KUCOIN:INTCXUSDT
+     (verified via the TradingView scanner: "Intel xStock / Tether"). The full
+     equity forecast still arrives by mapping INTCX -> INTC on TipRanks/CNN. */
+  { c: 'intel-xstock', t: 'INTCX', i: 'intel-xstock', en: 'Intel xStock', fa: 'اینتل استاک', cg: 'intel-xstock', cp: null, tv: 'KUCOIN:INTCXUSDT' },
 ];
 
 export function cryptoInfo(slug, language) {
