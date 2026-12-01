@@ -662,8 +662,38 @@ html[data-theme='dark'] .combo-pop {
 .fc-mini-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--radius-pill) 0 0 var(--radius-pill); background: linear-gradient(90deg, rgba(16,185,129,.22), rgba(16,185,129,.62)); }
 .fc-mini-marker { position: absolute; top: 50%; width: 2px; height: 14px; border-radius: 2px; transform: translate(-50%, -50%); background: var(--success); }
 
+/* ---------- V5.4 — gauge + values table side by side ---------- */
+.fc-gauge-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.fc-values { padding: 14px 16px 12px; border-radius: var(--radius-md); background: var(--glass); border: 1px solid var(--border); box-shadow: var(--shadow-sm); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); min-width: 0; }
+.fc-values-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fc-values-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--glass-2); border: 1px solid var(--border); transition: background var(--t-fast), border-color var(--t-fast); }
+.fc-values-row:hover { background: var(--glass-3); border-color: var(--border-strong); }
+.fc-values-dot { width: 10px; height: 10px; border-radius: 3px; }
+.fc-values-row.is-now .fc-values-dot { background: var(--primary-2); box-shadow: 0 0 8px rgba(34, 211, 238, .55); }
+.fc-values-row.is-low .fc-values-dot { background: var(--danger); }
+.fc-values-row.is-avg .fc-values-dot { background: var(--warning); }
+.fc-values-row.is-high .fc-values-dot { background: var(--success); }
+.fc-values-row.is-up .fc-values-dot { background: var(--success); }
+.fc-values-row.is-down .fc-values-dot { background: var(--danger); }
+.fc-values-row.is-band .fc-values-dot { background: linear-gradient(90deg, var(--danger), var(--warning), var(--success)); }
+.fc-values-label { font-size: .78rem; color: var(--text-2); overflow-wrap: anywhere; }
+.fc-values-num { font-family: var(--font-mono); font-size: .8rem; font-weight: 700; color: var(--text); white-space: nowrap; }
+.fc-values-row.is-now .fc-values-num { color: var(--primary-2); }
+.fc-values-row.is-low .fc-values-num { color: var(--danger); }
+.fc-values-row.is-avg .fc-values-num { color: var(--warning); }
+.fc-values-row.is-high .fc-values-num { color: var(--success); }
+.fc-values-row.is-up .fc-values-num { color: var(--success); }
+.fc-values-row.is-down .fc-values-num { color: var(--danger); }
+.fc-values-src { font-size: .6rem; font-weight: 600; letter-spacing: .02em; color: var(--text-3); border: 1px solid var(--border-strong); background: var(--glass-2); padding: 2px 6px; border-radius: var(--radius-pill); white-space: nowrap; }
+@media (max-width: 900px) {
+  .fc-gauge-row { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (max-width: 480px) {
   .fc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fc-values-row { gap: 8px; padding: 7px 9px; }
+  .fc-values-label { font-size: .74rem; }
+  .fc-values-num { font-size: .76rem; }
   .fc-stat-pos { grid-column: span 2; }
   .fc-donut-body { gap: var(--space-3); }
   .fc-donut-wrap { width: 104px; height: 104px; }
@@ -865,6 +895,9 @@ body.pdf-mode .topbar-actions, body.pdf-mode .report-toolbar { display: none; }
   .reveal:not(.in) .fc-donut-seg { stroke-dasharray: var(--seg-dash); stroke-dashoffset: calc(var(--off) * 1px); }
   .fc-band, .fc-zone, .fc-donut-track, .fc-donut-seg, .fc-pill rect, .fc-avg-chip rect,
   .fc-mini-band, .fc-mini-fill, .fc-stat { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .fc-gauge-row { break-inside: avoid; }
+  .fc-values, .fc-values-row, .fc-values-dot, .fc-values-num, .fc-values-src { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .fc-values, .fc-values-row { box-shadow: none; }
 }
 body.pdf-mode .src-chip { box-shadow: none; max-width: 100%; }
 body.pdf-mode .src-chip .src-path { max-width: none; overflow: visible; text-overflow: clip; white-space: normal; }
@@ -877,3 +910,6 @@ body.pdf-mode .reveal:not(.in) .fc-donut-seg { stroke-dasharray: var(--seg-dash)
 body.pdf-mode .fc-band, body.pdf-mode .fc-zone, body.pdf-mode .fc-donut-track, body.pdf-mode .fc-donut-seg,
 body.pdf-mode .fc-pill rect, body.pdf-mode .fc-avg-chip rect, body.pdf-mode .fc-mini-band,
 body.pdf-mode .fc-mini-fill, body.pdf-mode .fc-stat { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+body.pdf-mode .fc-values, body.pdf-mode .fc-values-row, body.pdf-mode .fc-values-dot,
+body.pdf-mode .fc-values-num, body.pdf-mode .fc-values-src { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+body.pdf-mode .fc-values, body.pdf-mode .fc-values-row { box-shadow: none; }
