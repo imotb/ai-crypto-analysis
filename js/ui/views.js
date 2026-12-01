@@ -986,6 +986,67 @@ function fcStatsPanel(f, dict) {
   return block.childNodes.length ? block : null;
 }
 
+/* §4b — V5.4 values table. The gauge squeezes six numbers into one drawing, so
+   the exact figures it shows (current, three targets, upside, 52-week band)
+   are repeated here as plain text: accessible on screen readers, copyable,
+   and legible where the small SVG labels are not. Each row carries the same
+   field-level provenance the merged forecast already records, and a row whose
+   field the sources never published simply gets no row — the same no-invented-
+   numbers rule the rest of the card follows. */
+const FC_SOURCE_LABELS = { tipranks: 'TipRanks', cnn: 'CNN Markets' };
+
+function fcSourceChips(fields, provenance) {
+  const srcs = [...new Set(fields.map(k => provenance?.[k]).filter(Boolean))];
+  return srcs.map(s => FC_SOURCE_LABELS[s] || null).filter(Boolean);
+}
+
+function fcValuesPanel(f, dict) {
+  const upside = fcUpsidePct(f);
+  const rows = [];
+  if (hasValue(f.currentPrice)) rows.push({ key: 'currentPrice', fields: ['currentPrice'], label: dict.currentPrice, value: FC_MONEY(f.currentPrice), cls: 'is-now' });
+  if (hasValue(f.targetLow)) rows.push({ key: 'targetLow', fields: ['targetLow'], label: dict.forecastLowestTarget, value: FC_MONEY(f.targetLow), cls: 'is-low' });
+  if (hasValue(f.targetAvg)) rows.push({ key: 'targetAvg', fields: ['targetAvg'], label: dict.forecastAverageTarget, value: FC_MONEY(f.targetAvg), cls: 'is-avg' });
+  if (hasValue(f.targetHigh)) rows.push({ key: 'targetHigh', fields: ['targetHigh'], label: dict.forecastHighestTarget, value: FC_MONEY(f.targetHigh), cls: 'is-high' });
+  /* The upside figure is only attributable when a page published it; the
+     derived one (targetAvg / currentPrice) gets no chip, mirroring the pill
+     tooltip on the gauge. */
+  if (upside !== null) rows.push({ key: 'upsidePct', fields: ['upsidePct'], label: dict.forecastUpside, value: fcSigned(upside), cls: upside >= 0 ? 'is-up' : 'is-down' });
+  if (hasValue(f.week52Low) && hasValue(f.week52High)) {
+    rows.push({ key: 'week52', fields: ['week52Low', 'week52High'], label: dict.forecastWeek52, value: `${FC_MONEY(f.week52Low)} – ${FC_MONEY(f.week52High)}`, cls: 'is-band' });
+  }
+  if (!rows.length) return null;
+
+  const panel = fcPanelHead(dict, 'forecastValuesTitle');
+  panel.classList.add('fc-values');
+  const list = document.createElement('ul');
+  list.className = 'fc-values-list';
+  for (const r of rows) {
+    const li = document.createElement('li');
+    li.className = `fc-values-row ${r.cls}`;
+    const dot = document.createElement('span');
+    dot.className = 'fc-values-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    const label = document.createElement('span');
+    label.className = 'fc-values-label';
+    label.textContent = r.label;
+    const value = document.createElement('span');
+    value.className = 'fc-values-num num';
+    value.setAttribute('dir', 'ltr');
+    value.textContent = r.value;
+    li.append(dot, label, value);
+    for (const src of fcSourceChips(r.fields, f.provenance)) {
+      const chip = document.createElement('span');
+      chip.className = 'fc-values-src';
+      chip.setAttribute('dir', 'ltr');
+      chip.textContent = src;
+      li.append(chip);
+    }
+    list.append(li);
+  }
+  panel.append(list);
+  return panel;
+}
+
 export function renderForecast(result, lang) {
   const dict = T[lang];
   const containerId = 'forecastContent';
@@ -1000,8 +1061,18 @@ export function renderForecast(result, lang) {
   const wrap = document.createElement('div');
   wrap.className = 'forecast';
 
+  /* V5.4 — gauge and values table sit side by side on wide screens and stack
+     under 900px; the table never exists without the gauge drawing the same
+     numbers, so the row collapses to the gauge alone when there is no data. */
   const gauge = fcGaugePanel(f, dict);
-  if (gauge) wrap.append(gauge);
+  const values = fcValuesPanel(f, dict);
+  if (gauge || values) {
+    const row = document.createElement('div');
+    row.className = 'fc-gauge-row';
+    if (gauge) row.append(gauge);
+    if (values) row.append(values);
+    wrap.append(row);
+  }
   wrap.append(fcConsensusPanel(f, dict));
   const stats = fcStatsPanel(f, dict);
   if (stats) wrap.append(stats);
