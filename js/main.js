@@ -464,7 +464,14 @@ function renderCanvasToPdf(pdf, canvas) {
   const label = `${state.data.info?.symbol || 'crypto'} · ${new Date().toISOString().slice(0, 10)}`;
   for (let i = 0; i < pages; i++) {
     if (i > 0) pdf.addPage();
+    pdf.saveGraphicsState();
+    /* Pass null style so jsPDF emits only the path (`re`), without `S` stroking/ending it before `W`. */
+    pdf.rect(PDF_MARGIN, PDF_MARGIN, usableW, usableH, null);
+    pdf.clip();
+    /* discardPath() consumes the path (`n`) so jsPDF 2.5.1 applies the clip cleanly */
+    pdf.discardPath();
     pdf.addImage(jpeg, 'JPEG', PDF_MARGIN, PDF_MARGIN - i * usableH, usableW, imgH, 'analysis-capture');
+    pdf.restoreGraphicsState();
     pdf.setFontSize(8);
     pdf.setTextColor(128);
     pdf.text(label, PDF_MARGIN, PDF_PAGE_H - 3);
