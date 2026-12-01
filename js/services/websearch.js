@@ -29,6 +29,7 @@ export const TOKENIZED_STOCKS = {
   MSTRX: 'MSTR',  SPYX: 'SPY',  METAX: 'META', CSCOX: 'CSCO', AVGOX: 'AVGO',
   CRWDX: 'CRWD',  AMZNX: 'AMZN', TTWO: 'TTWO',
   MSFTX: 'MSFT',  IBMX: 'IBM',  SPCXB: 'SPCX', ANTX: 'ANT',
+  INTCX: 'INTC',
 };
 
 /* Per-source symbol formats are verified against the live URLs: Yahoo pages are
