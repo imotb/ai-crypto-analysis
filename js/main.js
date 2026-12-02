@@ -175,6 +175,7 @@ function rerenderResults() {
   if (!d.info || !d.quote) return;
   d.info = cryptoInfo(d.info.id, state.lang);
   views.renderStats({ quote: d.quote, cryptoInfo: d.info, fearGreed: d.fearGreedIndex }, state.lang);
+  views.setKlineSourceNote(d.klineSource ?? null, d.klineCachedAt ?? null, state.lang);
   views.renderIndicators(d.technicalIndicators, state.lang);
   views.renderLevels(d, state.lang);
   views.renderVolumeProfile(d.technicalIndicators?.volumeProfile, state.lang);
@@ -229,8 +230,8 @@ async function startAnalysis() {
     // STEP 1: live quote + history in parallel
     views.setStep('price', 'active');
     const [quote, historical] = await Promise.all([
-      fetchRealTimeData(info),
-      fetchHistoricalData(info).catch(e => {
+      fetchRealTimeData(info, { apiKey: state.webSearchKey || null }),
+      fetchHistoricalData(info, { apiKey: state.webSearchKey || null }).catch(e => {
         console.warn('Historical data failed:', e);
         return [];
       }),
@@ -252,6 +253,11 @@ async function startAnalysis() {
     });
     state.data.quote = filled;
     state.data.historicalData = historical;
+    /* Which venue actually served the candles (BUG 1a) — shown in the
+       indicators card so a CoinGecko-free run is visible, not inferred. */
+    state.data.klineSource = historical[0]?.source ?? null;
+    state.data.klineCachedAt = historical[0]?.cachedAt ?? null;
+    views.setKlineSourceNote(state.data.klineSource, state.data.klineCachedAt, state.lang);
     views.renderStats({ quote: filled, cryptoInfo: info, fearGreed: null }, state.lang);
     state.data.renderSnapshot = true;
     views.setStep('price', 'done');
