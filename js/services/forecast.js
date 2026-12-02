@@ -11,9 +11,16 @@
 import { TOKENIZED_STOCKS, searchWeb } from './websearch.js';
 
 const READER = 'https://r.jina.ai/';
-/* Reader renders a real browser page, so it is slower than a search query; 20 s
-   matches the brief without letting a hung page stall the parallel batch. */
-const READER_TIMEOUT_MS = 20000;
+/* Reader renders a real browser page, so it is slower than a search query.
+   30 s: TipRanks is slow, and when Cloudflare is challenging the request the
+   interstitial itself delays the response — 20 s cut off pages that would have
+   landed a second later. */
+const READER_TIMEOUT_MS = 30000;
+/* Cloudflare challenges are intermittent per request, so a blocked Reader
+   answer is retried (fresh request, not a cached challenge) before the run
+   gives up on targets entirely. */
+const READER_ATTEMPTS = 3;
+const READER_RETRY_DELAY_MS = 1500;
 const SNIPPET_BUDGET = 1800;
 
 const TIPRANKS_RATING = 'strong buy|moderate buy|buy|hold|sell|moderate sell|strong sell';
@@ -64,6 +71,23 @@ function words(text, re) {
   const m = re.exec(text);
   if (!m) return null;
   return m[1].replace(/\s+/g, ' ').trim().toLowerCase() || null;
+}
+
+/* BUG 2c: money() refused a leading '-', so "represents a -1.69% change" (and
+   the "1.69% decrease" phrasing TipRanks also uses) was stored as +1.69 — an
+   upside reported for a stock whose targets sit BELOW price. signedPct keeps
+   the sign from the capture and negates on decrease/downside wording. */
+function signedPct(text, patterns) {
+  for (const re of patterns) {
+    const m = re.exec(text);
+    if (!m) continue;
+    const n = Number(String(m[1]).replace(/[\s$,]/g, '').replace(/^[−-]/, '-'));
+    if (!Number.isFinite(n) || n === 0) continue;
+    const ctx = m[0].toLowerCase().replace('−', '-');
+    const negative = ctx.includes('decrease') || ctx.includes('downside') || ctx.includes('-');
+    return negative ? -Math.abs(n) : Math.abs(n);
+  }
+  return null;
 }
 
 /* Pure parser — the unit-test seam. `source` selects the anchor set because the
@@ -122,9 +146,9 @@ export function parseForecastPage(markdown, source = 'tipranks') {
       new RegExp(`low forecast of\\s*${MONEY}`, 'i'),
       new RegExp(`lowest(?: forecast)?[^$0-9]{0,14}${MONEY}`, 'i'),
     ]),
-    upsidePct: money(text, [
-      new RegExp(`represents a\\s*${MONEY}\\s*%`, 'i'),
-      /([0-9][0-9,]*(?:\.[0-9]+)?)\s*%\s*(?:change|increase|upside)/i,
+    upsidePct: signedPct(text, [
+      /represents an?\s*([+−-]?\s?\$?\s?[0-9][0-9,]*(?:\.[0-9]+)?)\s*%\s*(?:change|decrease|increase|upside|downside)?/i,
+      /([+−-]?[0-9][0-9,]*(?:\.[0-9]+)?)\s*%\s*(?:change|increase|upside|decrease|downside)/i,
     ]),
     currentPrice: money(text, [
       new RegExp(`last price of\\s*${MONEY}`, 'i'),
@@ -175,11 +199,19 @@ function tag(part, source) {
 
 /* A Reader call that reaches the page but gets the Cloudflare interstitial back
    still answers 200, so the block has to be detected in the body — otherwise the
-   parser would "succeed" on a page with no numbers and the fallback never runs. */
+   parser would "succeed" on a page with no numbers and the fallback never runs.
+   Verified 2026-12-02: a TipRanks challenge arrives as ~734 bytes titled
+   "Just a moment..."; real forecast pages are 40 KB+. A short body with no
+   keywords is still a challenge-shaped response, so length alone counts. */
+const BLOCK_MIN_BYTES = 2000;
+
 function looksBlocked(text) {
-  const head = String(text || '').slice(0, 1200).toLowerCase();
+  const s = String(text || '');
+  if (s.length < BLOCK_MIN_BYTES) return true;
+  const head = s.slice(0, 1200).toLowerCase();
   return head.includes('just a moment') || head.includes('performing security verification')
-    || head.includes('captcha') || head.includes('enable javascript and cookies');
+    || head.includes('captcha') || head.includes('unusual traffic')
+    || head.includes('enable javascript and cookies');
 }
 
 async function fetchReader({ apiKey, url, signal }) {
@@ -219,20 +251,25 @@ async function fetchReader({ apiKey, url, signal }) {
     throw new ForecastError('FORECAST_FAILED', 'unreadable response');
   }
   /* A captive portal or bot wall arrives as HTTP 200 + HTML-shaped text. */
-  if (looksBlocked(text)) throw new ForecastError('FORECAST_FAILED', 'blocked');
-  if (String(text).replace(/\s+/g, '').length < 200) throw new ForecastError('FORECAST_FAILED', 'empty page');
+  if (looksBlocked(text)) throw new ForecastError('READER_BLOCKED', 'blocked');
+  if (String(text).replace(/\s+/g, '').length < 200) throw new ForecastError('READER_BLOCKED', 'empty page');
   return text;
 }
 
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
 /* Fallback: ask the search engine for the same page and parse the snippets.
    The engine returns the forecast sentence verbatim, just truncated, so the
-   concatenated snippets are a legitimate (if thinner) input for the parser. */
-async function searchFallback({ apiKey, page, symbol, signal }) {
-  const items = await searchWeb({
-    apiKey,
-    query: `site:${page.url} ${symbol} forecast price target`,
-    signal,
-  });
+   concatenated snippets are a legitimate (if thinner) input for the parser.
+   TipRanks headlines quote the target sentence verbatim ("the average price
+   target is $X with a high forecast of $Y"), so the stock query hunts that
+   exact phrase instead of the generic "forecast price target". */
+async function searchFallback({ apiKey, page, signal }) {
+  const sym = page.searchSymbol;
+  const query = page.source === 'tipranks' && page.stock
+    ? `site:tipranks.com/stocks ${sym} "average price target"`
+    : `site:${page.url} ${sym} forecast price target`;
+  const items = await searchWeb({ apiKey, query, signal });
   const wanted = page.url.toLowerCase().replace(/\/+$/, '');
   const text = items
     .filter(it => typeof it.url === 'string' && it.url.toLowerCase().replace(/\/+$/, '').startsWith(wanted))
@@ -247,28 +284,37 @@ async function searchFallback({ apiKey, page, symbol, signal }) {
 function pagesFor(symbol) {
   const realTicker = TOKENIZED_STOCKS[symbol];
   if (realTicker) {
+    /* The snippet query must use the REAL ticker: the page is about TSLA, and
+       a search for "TSLAX" almost never returns its forecast sentence. */
     return [
-      { source: 'tipranks', url: `https://www.tipranks.com/stocks/${realTicker.toLowerCase()}/forecast` },
-      { source: 'cnn', url: `https://www.cnn.com/markets/stocks/${realTicker.toUpperCase()}` },
+      { source: 'tipranks', stock: true, url: `https://www.tipranks.com/stocks/${realTicker.toLowerCase()}/forecast`, searchSymbol: realTicker },
+      { source: 'cnn', stock: true, url: `https://www.cnn.com/markets/stocks/${realTicker.toUpperCase()}`, searchSymbol: realTicker },
     ];
   }
   /* Crypto lives under the SINGULAR /cryptocurrency/ hub and often carries no
      analyst targets at all — the caller degrades on the parsed result, not here. */
-  return [{ source: 'tipranks', url: `https://www.tipranks.com/cryptocurrency/${symbol.toLowerCase()}-usd` }];
+  return [{ source: 'tipranks', url: `https://www.tipranks.com/cryptocurrency/${symbol.toLowerCase()}-usd`, searchSymbol: symbol }];
 }
 
-/* One page: Reader first, search snippets when Reader is blocked or empty. */
-async function resolvePage({ apiKey, page, symbol, signal }) {
-  try {
-    const text = await fetchReader({ apiKey, url: page.url, signal });
-    const parsed = tag(parseForecastPage(text, page.source), page.source);
-    if (Object.keys(parsed).some(k => k !== '_source' && parsed[k] !== null)) {
-      return { parsed, via: 'reader' };
+/* One page: Reader first — retried, because a Cloudflare challenge is served
+   per request and the next call often passes — then search snippets when every
+   attempt came back blocked, timed out or empty. */
+async function resolvePage({ apiKey, page, signal }) {
+  for (let attempt = 0; attempt < READER_ATTEMPTS; attempt++) {
+    if (attempt) await sleep(READER_RETRY_DELAY_MS);
+    try {
+      const text = await fetchReader({ apiKey, url: page.url, signal });
+      const parsed = tag(parseForecastPage(text, page.source), page.source);
+      if (Object.keys(parsed).some(k => k !== '_source' && parsed[k] !== null)) {
+        return { parsed, via: 'reader' };
+      }
+      break; /* The page loaded and simply has no forecastable numbers; a second
+                identical page would not change that, so go straight to search. */
+    } catch (e) {
+      if (e?.code === 'INVALID_SEARCH_KEY' || e?.code === 'SEARCH_RATE_LIMIT') throw e;
     }
-  } catch (e) {
-    if (e?.code === 'INVALID_SEARCH_KEY' || e?.code === 'SEARCH_RATE_LIMIT') throw e;
   }
-  return { parsed: await searchFallback({ apiKey, page, symbol, signal }), via: 'search' };
+  return { parsed: await searchFallback({ apiKey, page, signal }), via: 'search' };
 }
 
 export async function runAnalystForecast({ apiKey, cryptoInfo, signal } = {}) {
@@ -279,7 +325,7 @@ export async function runAnalystForecast({ apiKey, cryptoInfo, signal } = {}) {
   const pages = pagesFor(symbol);
   let settled;
   try {
-    settled = await Promise.allSettled(pages.map(page => resolvePage({ apiKey, page, symbol, signal })));
+    settled = await Promise.allSettled(pages.map(page => resolvePage({ apiKey, page, signal })));
   } catch (e) {
     return { ok: false, error: e?.code === 'SEARCH_RATE_LIMIT' ? 'SEARCH_RATE_LIMIT' : 'FORECAST_FAILED' };
   }
