@@ -92,6 +92,24 @@ export function resetPipeline() {
   document.querySelectorAll('.step').forEach(el => el.classList.remove('active', 'done'));
 }
 
+/* Which venue the daily candles were actually fetched from (BUG 1a): with
+   CoinGecko rate-limited the indicators can come from MEXC/Gate/KuCoin, and the
+   user must be able to tell. `cachedAt` older than 15 min adds the fetch time
+   so cached candles never read as live ones. */
+export function setKlineSourceNote(source, cachedAt, lang) {
+  const el = $('klineSourceNote');
+  if (!el) return;
+  if (!source) { el.hidden = true; el.textContent = ''; return; }
+  const dict = T[lang];
+  let text = `${dict.klineSource}: ${String(source).toUpperCase()}`;
+  if (cachedAt && Date.now() - cachedAt > 15 * 60 * 1000) {
+    const loc = lang === 'fa' ? 'fa-IR' : 'en-US';
+    text += ` · ${dict.dataUpdated} ${new Date(cachedAt).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' })}`;
+  }
+  el.textContent = text;
+  el.hidden = false;
+}
+
 /* ---------- skeletons / errors ---------- */
 
 const CARD_CONTAINERS = ['indicatorsGrid', 'levelsContent', 'volumeProfileContent', 'fibonacciContent', 'blockchainContent', 'metricsContent', 'forecastContent', 'newsContent', 'reportContent'];
@@ -101,6 +119,8 @@ export function showResultsSkeleton() {
   $('results').hidden = false;
   setText($('heroPrice'), '—');
   $('heroPrice').classList.add('sk');
+  const age = $('priceAge'); if (age) { age.hidden = true; age.textContent = ''; }
+  const kn = $('klineSourceNote'); if (kn) { kn.hidden = true; kn.textContent = ''; }
   ['statChange', 'statVolume', 'fgValue'].forEach(id => { const el = $(id); el.textContent = ''; el.classList.add('sk'); });
   setHTML($('liveChartContainer'), skeletonBlock(440));
   setHTML($('indicatorsGrid'), Array.from({ length: 8 }, () => skeletonBlock(64)).join(''));
@@ -156,6 +176,21 @@ export function renderStats({ quote, cryptoInfo, fearGreed }, lang) {
   sv.classList.remove('sk');
   setText(sv, formatCompact(quote.volume24h));
   setText($('statMcap'), `${lang === 'fa' ? 'ارزش بازار' : 'Market Cap'}: ${formatCompact(quote.marketCap)}`);
+
+  /* Never show a cached quote (BUG 1c sessionStorage TTL) without saying when
+     it was fetched — a 4-minute-old price still reads as live otherwise. */
+  const age = $('priceAge');
+  if (age) {
+    const staleMs = quote.lastUpdated ? Date.now() - quote.lastUpdated : 0;
+    if (quote.cached && staleMs > 60 * 1000) {
+      const loc = lang === 'fa' ? 'fa-IR' : 'en-US';
+      age.textContent = `${T[lang].dataUpdated} ${new Date(quote.lastUpdated).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' })}`;
+      age.hidden = false;
+    } else {
+      age.hidden = true;
+      age.textContent = '';
+    }
+  }
 
   const fg = $('fgValue');
   fg.classList.remove('sk');
@@ -483,17 +518,34 @@ function fcSigned(pct) {
 
 /* Pure, DOM-free layout (§4.1). The domain spans ALL six numbers, not just the
    targets, which is what keeps the current price off the hard left edge the V5
-   card produced whenever the 52-week low sat below every target. */
+   card produced whenever the 52-week low sat below every target.
+   BUG 2d outlier guard: TipRanks publishes genuine outlier lows (TSLA target
+   $24.86 against a $424 price), which crushed the whole gauge into the right
+   edge. The domain therefore ignores targetLow below 0.3×price and targetHigh
+   above 2.5×price — the VALUES stay in the table and on the pin tooltip, and a
+   pin outside the domain is drawn at the edge and flagged `clamped`. */
 export function fcGaugeLayout(f) {
   if (!f) return null;
   const fields = ['week52Low', 'week52High', 'currentPrice', 'targetLow', 'targetAvg', 'targetHigh'];
   const values = fields.map(k => f[k]).filter(hasValue).map(Number);
   if (values.length < 2) return null;
-  let lo = Math.min(...values);
-  let hi = Math.max(...values);
+  const cur = hasValue(f.currentPrice) ? Number(f.currentPrice) : null;
+  let domain = values;
+  if (cur > 0) {
+    const keep = values.filter(v => {
+      if (hasValue(f.targetLow) && v === Number(f.targetLow) && v < cur * 0.3) return false;
+      if (hasValue(f.targetHigh) && v === Number(f.targetHigh) && v > cur * 2.5) return false;
+      return true;
+    });
+    if (keep.length >= 2) domain = keep;
+  }
+  let lo = Math.min(...domain);
+  let hi = Math.max(...domain);
   /* 4 % of air on each side; identical values would give a zero spread, so fall
      back to 4 % of the magnitude and never to zero. */
   const pad = ((hi - lo) || Math.abs(hi) || 1) * 0.04;
+  const rawLo = lo;
+  const rawHi = hi;
   lo -= pad;
   hi += pad;
   const span = hi - lo;
@@ -503,14 +555,18 @@ export function fcGaugeLayout(f) {
     { key: 'targetAvg', value: f.targetAvg },
     { key: 'targetHigh', value: f.targetHigh },
     { key: 'current', value: f.currentPrice },
-  ].filter(p => hasValue(p.value)).map(p => ({ key: p.key, value: Number(p.value), pct: pct(p.value) }));
+  ].filter(p => hasValue(p.value)).map(p => ({
+    key: p.key, value: Number(p.value), pct: pct(p.value),
+    clamped: Number(p.value) < rawLo || Number(p.value) > rawHi,
+  }));
   const band52 = hasValue(f.week52Low) && hasValue(f.week52High)
     ? { low: Number(f.week52Low), high: Number(f.week52High), lowPct: pct(f.week52Low), highPct: pct(f.week52High) }
     : null;
   const zone = hasValue(f.targetLow) && hasValue(f.targetHigh)
     ? { low: Number(f.targetLow), high: Number(f.targetHigh), lowPct: pct(f.targetLow), highPct: pct(f.targetHigh) }
     : null;
-  return { min: lo, max: hi, band52, zone, pins };
+  const domainClamped = domain.length !== values.length;
+  return { min: lo, max: hi, band52, zone, pins, domainClamped };
 }
 
 /* Pure (§5.1): circumference for r = 48, one entry per non-zero side, the last
@@ -704,9 +760,10 @@ function fcGaugePanel(f, dict) {
     g.append(svgNode('line', { class: 'fc-pin-line', x1: x, y1: G.axisY, x2: x, y2: pinTop }));
     g.append(svgNode('circle', { class: 'fc-pin-dot', cx: x, cy: pinTop, r: isAvg ? 4 : 3 }));
     if (!isAvg) g.append(svgText(FC_MONEY(d.p.value), { class: 'fc-pin-value', x, y: pinTop - 5, 'text-anchor': 'middle' }));
-    const titleText = isAvg && upside !== null
+    const titleText = (isAvg && upside !== null
       ? `${d.label} ${FC_MONEY(d.p.value)} (${dict.forecastUpside} ${fcSigned(upside)})`
-      : `${d.label} ${FC_MONEY(d.p.value)}`;
+      : `${d.label} ${FC_MONEY(d.p.value)}`)
+      + (d.p.clamped ? ` — ${dict.forecastClamped}` : '');
     svg.append(svgTitle(g, titleText));
   }
 
