@@ -9,11 +9,8 @@ export const MODELS = [
   { id: 'google/gemma-4-26b-a4b-it:free', label: 'Gemma4-26B-A4B (Free)', icon: 'icons/ai/gemini.png', paid: false },
   { id: 'google/gemma-4-31b-it:free', label: 'Gemma4-31B (Free)', icon: 'icons/ai/gemini.png', paid: false },
   { id: 'liquid/lfm-3-1.7b:free', label: 'LFM3-1.7B (free)', icon: 'icons/ai/Liquid.png', paid: false },
-  { id: 'inclusionai/ling-3.2-flash:free', label: 'Ling 3.2 Flash (free)', icon: 'icons/ai/Liquid.png', paid: false },
   { id: 'recursive/flint-v1.0:free', label: 'Recursive Flint (Free)', icon: 'icons/ai/Recursive.png', paid: false },
-  { id: 'particle-ai/particle-1:free', label: 'Particle-1 (free)', icon: 'icons/ai/Particle.png', paid: false },
   { id: 'baidu/ernie-5.5-flash-preview:free', label: 'ERNIE-5.5-Flash-Preview (free)', icon: 'icons/ai/Baidu.png', paid: false },
-  { id: 'dots-studio/dots-3-note-preview:free', label: 'Dots3-Note Preview (free)', icon: 'icons/ai/DotsStudio.png', paid: false },
   { id: 'openrouter/auto', label: 'Auto Router', icon: 'icons/ai/router.png', paid: true },
   { id: '~deepseek/deepseek-pro-latest', label: 'DeepSeek Pro Latest', icon: 'icons/ai/deepseek.png', paid: true },
   { id: '~deepseek/deepseek-flash-latest', label: 'DeepSeek Flash Latest', icon: 'icons/ai/deepseek.png', paid: true },
@@ -171,9 +168,9 @@ export const CRYPTOS = [
      KAG is not listed on TradingView, so its chart falls back to silver spot (OANDA:XAGUSD). */
   { c: 'tether-gold', t: 'XAUT', i: 'tether-gold', en: 'Tether Gold', fa: 'طلا (تتر گلد)', cg: 'tether-gold', cp: 'xaut-tether-gold', tv: 'BINANCE:XAUTUSDT' },
   { c: 'kinesis-silver', t: 'KAG', i: 'kinesis-silver', en: 'Kinesis Silver', fa: 'نقره (کینسیس سیلور)', cg: 'kinesis-silver', cp: 'kag-kinesis-silver', tv: 'OANDA:XAGUSD' },
-  { c: 'microsoft-xstock', t: 'MSFTX', i: 'microsoft-xstock', en: 'Microsoft xStock', fa: 'مایکروسافت استاک', cg: 'microsoft-xstock', cp: 'msftx-microsoft-tokenized-stock-xstock', tv: 'KRAKEN:MSFTXUSD' },
+  { c: 'microsoft-xstock', t: 'MSFTX', i: 'microsoft-xstock', en: 'Microsoft xStock', fa: 'مایکروسافت استاک', cg: 'microsoft-xstock', cp: 'msftx-microsoft-tokenized-stock-xstock', tv: 'CRYPTO:MSFTXUSD' },
   { c: 'anthropic-xstock', t: 'ANTX', i: 'anthropic-xstock', en: 'Anthropic xStock', fa: 'آنتروپیک استاک', cg: 'anthropic-xstock', cp: null, tv: 'KUCOIN:ANTXUSDT' },
-  { c: 'international-business-machines-xstock', t: 'IBMX', i: 'international-business-machines-xstock', en: 'IBM xStock', fa: 'آیبیام استاک', cg: 'international-business-machines-xstock', cp: 'ibmx-international-business-machines-tokenized-stock-xstock', tv: 'KRAKEN:IBMXUSD' },
+  { c: 'international-business-machines-xstock', t: 'IBMX', i: 'international-business-machines-xstock', en: 'IBM xStock', fa: 'آیبیام استاک', cg: 'international-business-machines-xstock', cp: 'ibmx-international-business-machines-tokenized-stock-xstock', tv: 'CRYPTO:IBMXUSD' },
   { c: 'spacex-bstocks-tokenized-stock', t: 'SPCXB', i: 'spacex-bstocks-tokenized-stock', en: 'SpaceX (bStocks Tokenized)', fa: 'اسپیسایکس استاک', cg: 'spacex-bstocks-tokenized-stock', cp: 'spcxb-spacex-tokenized-bstocks', tv: 'BINANCE:SPCXBUSDT' },
   /* Added in V5.4 — INTCX, verified against the live APIs on 2026-11-28.
      CoinGecko's slug is `intel-xstock` (the TrustWallet page path
