@@ -165,7 +165,9 @@ async function runQuery({ apiKey, query, numResults, signal }) {
     signal?.removeEventListener('abort', forwardAbort);
   }
 
-  if (res.status === 401 || res.status === 403) throw new SearchError('INVALID_SEARCH_KEY', `HTTP ${res.status}`);
+  /* 402 = "insufficient credits": as deterministic as a bad key, so it gets the
+     same INVALID_SEARCH_KEY toast instead of a generic search failure. */
+  if (res.status === 401 || res.status === 402 || res.status === 403) throw new SearchError('INVALID_SEARCH_KEY', `HTTP ${res.status}`);
   if (res.status === 429) throw new SearchError('SEARCH_RATE_LIMIT', 'HTTP 429');
   if (!res.ok) throw new SearchError('SEARCH_FAILED', `HTTP ${res.status}`);
 
