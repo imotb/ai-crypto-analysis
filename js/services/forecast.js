@@ -240,7 +240,9 @@ async function fetchReader({ apiKey, url, signal }) {
     clearTimeout(timer);
     signal?.removeEventListener('abort', forwardAbort);
   }
-  if (res.status === 401 || res.status === 403) throw new ForecastError('INVALID_SEARCH_KEY', `HTTP ${res.status}`);
+  /* 402 = out of credits: deterministic, so resolvePage rethrows it and the
+     card fails fast instead of burning 3×30 s Reader retries. */
+  if (res.status === 401 || res.status === 402 || res.status === 403) throw new ForecastError('INVALID_SEARCH_KEY', `HTTP ${res.status}`);
   if (res.status === 429) throw new ForecastError('SEARCH_RATE_LIMIT', 'HTTP 429');
   if (!res.ok) throw new ForecastError('FORECAST_FAILED', `HTTP ${res.status}`);
 
