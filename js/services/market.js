@@ -163,7 +163,9 @@ async function fromCoinPaprika(cryptoInfo) {
 const VENUE_TICKERS = {
   MEXC: {
     url: tv => `https://api.mexc.com/api/v3/ticker/24hr?symbol=${encodeURIComponent(binanceSymbol(tv))}`,
-    parse: d => ({ price: parseFloat(d.lastPrice), priceChange24h: parseFloat(d.priceChangePercent), volume24h: parseFloat(d.quoteVolume), high24h: parseFloat(d.highPrice), low24h: parseFloat(d.lowPrice) }),
+    /* Verified 2026-12-03: MEXC's priceChangePercent is a RATIO ("0.0069" for a
+       0.69 % move), unlike Gate's change_percentage which is already percent. */
+    parse: d => ({ price: parseFloat(d.lastPrice), priceChange24h: parseFloat(d.priceChangePercent) * 100, volume24h: parseFloat(d.quoteVolume), high24h: parseFloat(d.highPrice), low24h: parseFloat(d.lowPrice) }),
   },
   GATE: {
     url: tv => `https://api.gateio.ws/api/v4/spot/tickers?currency_pair=${encodeURIComponent(barePair(tv).replace(/USDT$/, '_USDT'))}`,
