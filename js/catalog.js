@@ -9,7 +9,7 @@ export const MODELS = [
   { id: 'google/gemma-4-26b-a4b-it:free', label: 'Gemma4-26B-A4B (Free)', icon: 'icons/ai/gemini.png', paid: false },
   { id: 'google/gemma-4-31b-it:free', label: 'Gemma4-31B (Free)', icon: 'icons/ai/gemini.png', paid: false },
   { id: 'liquid/lfm-3-1.7b:free', label: 'LFM3-1.7B (free)', icon: 'icons/ai/Liquid.png', paid: false },
-  { id: 'recursive/flint-v1.0:free', label: 'Recursive Flint (Free)', icon: 'icons/ai/Recursive.png', paid: false },
+  { id: 'recursive/flint-v1.1:free', label: 'Flint 1.1 (Free)', icon: 'icons/ai/Recursive.png', paid: false },
   { id: 'baidu/ernie-5.5-flash-preview:free', label: 'ERNIE-5.5-Flash-Preview (free)', icon: 'icons/ai/Baidu.png', paid: false },
   { id: 'openrouter/auto', label: 'Auto Router', icon: 'icons/ai/router.png', paid: true },
   { id: '~deepseek/deepseek-pro-latest', label: 'DeepSeek Pro Latest', icon: 'icons/ai/deepseek.png', paid: true },
@@ -31,8 +31,9 @@ export const MODELS = [
   { id: '~moonshotai/kimi-latest', label: 'Kimi Latest', icon: 'icons/ai/MoonshotAI.png', paid: true },
   { id: '~x-ai/grok-latest', label: 'Grok Latest', icon: 'icons/ai/grok.png', paid: true },
   { id: '~unbiased/pareto-latest', label: 'Pareto Latest', icon: 'icons/ai/Pareto.png', paid: true },
-  { id: 'minimax/minimax-m3.1-flash', label: 'MiniMax M3.1 Flash', icon: 'icons/ai/minimax.png', paid: true },
+  { id: 'minimax/minimax-m4', label: 'MiniMax M4', icon: 'icons/ai/minimax.png', paid: true },
   { id: 'qwen/qwen4-max', label: 'Qwen4 Max', icon: 'icons/ai/qwen.png', paid: true },
+  { id: 'qwen/qwen4-35b-a3b', label: 'Qwen4 35B A3B', icon: 'icons/ai/qwen.png', paid: true },
   { id: 'qwen/qwen3.8-flash', label: 'Qwen3.8 Flash', icon: 'icons/ai/qwen.png', paid: true },
 ];
 
