@@ -319,7 +319,7 @@ async function resolvePage({ apiKey, page, signal }) {
   return { parsed: await searchFallback({ apiKey, page, signal }), via: 'search' };
 }
 
-export async function runAnalystForecast({ apiKey, cryptoInfo, signal } = {}) {
+export async function runAnalystForecast({ apiKey, cryptoInfo, signal, fundamentals } = {}) {
   const symbol = String(cryptoInfo?.symbol || '').trim().toUpperCase();
   if (!apiKey) return { ok: false, error: 'NO_SEARCH_KEY' };
   if (!symbol) return { ok: false, error: 'FORECAST_FAILED' };
@@ -352,12 +352,30 @@ export async function runAnalystForecast({ apiKey, cryptoInfo, signal } = {}) {
     || forecast.buy !== null || forecast.buyPct !== null;
   if (!hasSignal) return { ok: false, error: 'FORECAST_FAILED' };
 
+  /* The Binance RWA band replaces the text-scanned one: it is a structured
+     number for the same underlying (verified against CNN/TipRanks on
+     2026-12-03), and replacing it takes the most fragile Jina read out of the
+     critical path. Targets still come from the pages, which publish no API. */
+  const rwaLow = Number(fundamentals?.week52Low);
+  const rwaHigh = Number(fundamentals?.week52High);
+  const useRwaRange = Number.isFinite(rwaLow) && Number.isFinite(rwaHigh) && rwaLow > 0 && rwaHigh >= rwaLow;
+  if (useRwaRange) {
+    forecast.week52Low = rwaLow;
+    forecast.week52High = rwaHigh;
+    forecast.provenance.week52Low = 'rwa';
+    forecast.provenance.week52High = 'rwa';
+  }
+
+  const sources = pages.map(p => p.url);
+  if (useRwaRange) sources.push('binance.com/bapi/rwa');
+
   return {
     ok: true,
     forecast,
     fetchedAt: new Date().toISOString(),
     mode: readerWon ? 'reader' : 'search',
+    week52Source: useRwaRange ? 'rwa' : 'page',
     plan: TOKENIZED_STOCKS[symbol] ? 'stock' : 'crypto',
-    sources: pages.map(p => p.url),
+    sources,
   };
 }
