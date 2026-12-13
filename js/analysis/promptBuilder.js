@@ -4,6 +4,9 @@
 // function parameters.
 
 import { formatPrice } from '../format.js';
+/* One source of truth for "is this a tokenized equity?", shared with
+   forecast.js — see the note there. */
+import { TOKENIZED_STOCKS } from '../services/websearch.js';
 
 function getCurrentDateTime(language) {
     const now = new Date();
@@ -194,6 +197,12 @@ const WEB_SOURCE_LABELS = {
 };
 
 const WEB_BLOCK_LIMIT = 6000;
+/* Floor for the search block: under this the eight mandatory usage rules stop
+   fitting, and a rule-less web block is worse than a shorter one. */
+const WEB_BLOCK_MIN = 1600;
+/* Whole-message ceiling. The four templates plus the forecast block already sat
+   near it, so the new optional blocks are paid for out of the search list. */
+const PROMPT_CHAR_BUDGET = 9000;
 /* Matches the service-side snippet cap, so nothing is truncated twice. */
 const SNIPPET_LIMIT_IN_PROMPT = 300;
 
@@ -230,8 +239,13 @@ function webItemLines(items, descLimit) {
 
 /* Position of the block inside every template: after the sentiment/news data,
    before the CRITICAL NOTE. Returns '' never — it is always a usable string, so
-   a caller that forgets webSearch still gets the honest one-liner. */
-function buildWebBlock(webSearch, iso) {
+   a caller that forgets webSearch still gets the honest one-liner.
+
+   `limit` is the elastic part of the whole prompt: when the optional
+   fundamentals/trend/instruction blocks push the message past the budget, the
+   search list shrinks first because it is the only block whose size is a
+   choice rather than a fact. */
+function buildWebBlock(webSearch, iso, limit = WEB_BLOCK_LIMIT) {
     if (!webSearch || webSearch.ok !== true || !Array.isArray(webSearch.items) || !webSearch.items.length) {
         return webUnavailableLine(webSearch?.error);
     }
@@ -246,14 +260,22 @@ function buildWebBlock(webSearch, iso) {
         + `Sources restricted to: finance.yahoo.com/quote | ${barchartPath} | perplexity.ai/finance\n`;
     const rules = webUsageRules(todayIso);
     /* Descriptions are the only variable-sized part, so shrink them in place
-       rather than dropping items or letting the mandatory rules overflow. */
+       rather than letting the mandatory rules overflow. */
     let descLimit = SNIPPET_LIMIT_IN_PROMPT;
-    let body = webItemLines(webSearch.items, descLimit);
-    while (header.length + body.length + rules.length + 2 > WEB_BLOCK_LIMIT && descLimit > 40) {
+    let taken = webSearch.items;
+    let body = webItemLines(taken, descLimit);
+    while (header.length + body.length + rules.length + 2 > limit && descLimit > 40) {
         descLimit = Math.max(40, Math.floor(descLimit * 0.7));
-        body = webItemLines(webSearch.items, descLimit);
+        body = webItemLines(taken, descLimit);
     }
-    return `${header}${body}\n${rules}`.slice(0, WEB_BLOCK_LIMIT);
+    /* A hard budget can still not fit twelve items: drop the least prioritised
+       ones instead of slicing the rules mid-sentence, which would leave the
+       model a header with no citation duty attached to it. */
+    while (taken.length > 1 && header.length + body.length + rules.length + 2 > limit) {
+        taken = taken.slice(0, -1);
+        body = webItemLines(taken, descLimit);
+    }
+    return `${header}${body}\n${rules}`.slice(0, limit);
 }
 
 /* Independent of the 6,000-char web budget: the forecast is a handful of fixed
@@ -327,7 +349,124 @@ function buildForecastBlock(forecast, iso) {
     return block;
 }
 
-export function buildPrompt({ cryptoInfo, cryptoData, analysisType, language, webSearch, forecast }) {
+/* ---------- optional blocks: RWA fundamentals, SEPA template, instructions ---------- */
+
+const FUND_BLOCK_LIMIT = 500;
+
+/* One line of real equity figures plus the anti-hallucination rule. Every field
+   that the API left null drops its fragment instead of printing "null", so the
+   model never reads a placeholder as a value. */
+function buildFundamentalsBlock(f) {
+    if (!f) return '';
+    const fin = v => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+    /* Two decimals above $100 keeps the block readable ("$350.36", not
+       "$350.36424"); below that the shared dynamic-precision formatter rules. */
+    const px = v => (Math.abs(v) >= 100 ? String(Number(v.toFixed(2))) : formatPrice(v));
+    const parts = [];
+    const pe = fin(f.pe);
+    if (pe !== null) parts.push(`P/E ${px(pe)}`);
+    const div = fin(f.divYield);
+    if (div !== null) parts.push(`Div yield ${px(div)}%`);
+    const cap = fin(f.marketCap);
+    if (cap !== null) parts.push(`Mkt cap $${formatNumber(cap)}`);
+    const vol = fin(f.avgVolume);
+    if (vol !== null) parts.push(`Avg vol ${formatNumber(vol)}`);
+    const turn = fin(f.turnoverRate);
+    if (turn !== null) parts.push(`Turnover ${px(turn)}%`);
+    const lo = fin(f.week52Low);
+    const hi = fin(f.week52High);
+    if (lo !== null && hi !== null) parts.push(`52w $${px(lo)}–$${px(hi)}`);
+    const holders = fin(f.holders);
+    if (holders !== null) parts.push(`On-chain holders ${holders.toLocaleString('en-US')}`);
+    const tokenPrice = fin(f.onchainPrice);
+    if (tokenPrice !== null) parts.push(`Token price $${px(tokenPrice)}`);
+    if (!parts.length) return '';
+
+    const lines = [
+        `=== TOKENIZED-EQUITY FUNDAMENTALS — UNDERLYING ${f.ticker || 'US EQUITY'} (source: Binance RWA public API) ===`,
+        parts.join(' | '),
+        `RULE: these figures describe the UNDERLYING stock${f.ticker ? ` (${f.ticker})` : ''}, not the token; never quote an on-chain token price as the equity price. ${pe === null ? 'P/E is UNAVAILABLE here — say the fundamentals are unavailable and do not estimate any valuation from memory.' : 'Use only these numbers for valuation; do not add figures from memory.'} Always give Bull/Base/Bear with one price each and the level that invalidates each one.`,
+    ];
+    return lines.join('\n').slice(0, FUND_BLOCK_LIMIT);
+}
+
+const TREND_BLOCK_LIMIT = 700;
+const TREND_STAGE_NAMES = {
+    1: 'Stage 1 basing', 2: 'Stage 2 advancing', 3: 'Stage 3 topping', 4: 'Stage 4 declining',
+};
+
+/* Machine-generated verdicts only: the numbers were computed in indicators.js,
+   so the block forbids the model from re-deriving them and forces the unknown
+   relative-strength row to be named instead of quietly assumed. */
+function buildTrendBlock(tt) {
+    if (!tt || !Array.isArray(tt.checks) || !tt.checks.length) return '';
+    const verdict = v => (v === true ? 'PASS' : v === false ? 'FAIL' : 'UNKNOWN');
+    const stage = tt.stage ? TREND_STAGE_NAMES[tt.stage] : 'unknown (not enough history to place)';
+    const head = `=== SEPA TREND TEMPLATE — computed from ${tt.values?.candles ?? '?'} daily candles, ${tt.passCount}/8 conditions pass ===`;
+    const detailed = tt.checks.map(c => `${c.id} ${verdict(c.pass)} ${[c.detail, c.noteEn].filter(Boolean).join(' · ')}`.trimEnd());
+    const tail = [
+        `Stage verdict: ${stage}.`,
+        'RULE: the report MUST discuss this checklist and the stage verdict. UNKNOWN = missing data, not a pass or a failure; never assume relative strength.',
+    ];
+    let block = [head, ...detailed, ...tail].join('\n');
+    /* Too wide for the budget: keep the ids and verdicts (still machine data)
+       and drop the numbers rather than truncating the rule mid-sentence. */
+    if (block.length > TREND_BLOCK_LIMIT) {
+        block = [head, ...tt.checks.map(c => `${c.id} ${verdict(c.pass)}`), ...tail].join('\n');
+    }
+    return block.slice(0, TREND_BLOCK_LIMIT);
+}
+
+const INSTR_BLOCK_LIMIT = 1200;
+
+/* Methodology ported from himself65/finance-skills (company-valuation,
+   sepa-strategy, earnings-preview): the reasoning shape, not their Python. */
+function buildInstructionsBlock({ language, fundamentals, trendTemplate, marketStatus, isStock }) {
+    if (!fundamentals && !trendTemplate) return '';
+    const isFa = language === 'fa';
+    const lines = [];
+
+    if (isFa) {
+        lines.push('=== دستورالعمل تحلیل (الزامی) ===');
+        if (fundamentals) {
+            lines.push('۱) ارزش‌گذاری مثلثی: اعداد بلوک «پیش‌بینی تحلیلگر» را با P/E و جایگاه قیمت در بازه ۵۲ هفته بسنجید و در نهایت سه سناریوی صعودی/پایه/نزولی بنویسید؛ برای هر سناریو یک قیمت و سطحی که آن را باطل می‌کند ذکر کنید و صریحاً بگویید کدام روش (نسبت‌های همتا، ارزش‌گذاری ذاتی، یا اجماع تحلیلگر) خوش‌بینانه‌ترین عدد را داده است.');
+            lines.push('۲) ریسک ساختاری سهام توکنی‌شده: معاملات سهام آمریکا ساعت و تعطیلی دارد، توقف‌های گزارش مالی/سود/تقسیم سهم ممکن است، و قیمت توکن آن‌چین با قیمت سهام یکی نیست. اگر بازار بسته است، به احتمال گپ قیمتی در بازگشایی اشاره کنید.');
+        } else if (isStock) {
+            lines.push('۱) ریسک ساختاری سهام توکنی‌شده: معاملات سهام آمریکا ساعت و تعطیلی دارد، توقف‌های گزارش مالی/سود/تقسیم سهم ممکن است، و قیمت توکن آن‌چین با قیمت سهام یکی نیست.');
+        } else {
+            lines.push('۱) چارچوب پول هوشمند: پیش از هر سیگنال مومنتوم، نقدشوندگی، تمرکز دارندگان و مرحلهٔ روند را بسنجید؛ هرکدام از این سه که داده‌اش در این پیام نیست را صریحاً «دست‌نیافتنی» بنامید و عدد برایش نسازید.');
+        }
+        if (trendTemplate) {
+            lines.push(`${fundamentals ? '۳' : '۲'}) چک‌لیست روند SEPA: تعداد شرایط برقرار و مرحلهٔ اعلام‌شده در بلوک خودش را در متن تحلیل بیاورید و تفسیر کنید؛ ردیف UNKNOWN یعنی آن شرط قابل آزمون نبود.`);
+        }
+    } else {
+        lines.push('=== ANALYSIS INSTRUCTIONS (MANDATORY) ===');
+        if (fundamentals) {
+            lines.push('1) Triangulated valuation: weigh the analyst targets from the forecast block against the P/E context and the position inside the 52-week range. Output Bull/Base/Bear, each with one price and the level that invalidates it, and state which method (peer multiples, intrinsic, sell-side consensus) produced the most bullish number.');
+            lines.push('2) Structural risk of a tokenized equity: US trading hours and holidays, earnings/dividend/split halts, and the fact that an on-chain token price is not the equity price. If the session is closed, mention the reopening gap risk.');
+        } else if (isStock) {
+            lines.push('1) Structural risk of a tokenized equity: US trading hours and holidays, earnings/dividend/split halts, and the fact that an on-chain token price is not the equity price.');
+        } else {
+            lines.push('1) Smart-money framing: assess liquidity, holder concentration and trend stage BEFORE any momentum signal. Name each of the three that has no data in this message as unavailable instead of inventing a value.');
+        }
+        if (trendTemplate) {
+            lines.push(`${fundamentals ? '3' : '2'}) SEPA trend checklist: quote the pass count and the stage verdict from its own block and interpret them; a row marked UNKNOWN means that condition could not be tested.`);
+        }
+    }
+    if (marketStatus && fundamentals) {
+        const open = marketStatus.openState === true;
+        const next = marketStatus.nextOpen ? String(marketStatus.nextOpen).slice(11, 16) : null;
+        /* The API writes the reason in English, so the Persian line keeps its own
+           wording instead of pasting "Weekend or Holiday" into a fa instruction. */
+        const line = isFa
+            ? `وضعیت جلسهٔ بورس آمریکا: ${open ? 'باز است' : `بسته است${next ? ` — بازگشایی ${next} UTC` : ''}`}`
+            : `US equity session: ${open ? 'OPEN now' : `CLOSED (${marketStatus.reasonMsg || marketStatus.marketStatus || 'session closed'})${next ? ` until ${next} UTC` : ''}`}.`;
+        lines.push(line);
+    }
+    return lines.join('\n').slice(0, INSTR_BLOCK_LIMIT);
+}
+
+export function buildPrompt({ cryptoInfo, cryptoData, analysisType, language, webSearch, forecast, fundamentals, trendTemplate, marketStatus }) {
     // دریافت اطلاعات زمانی فعلی
     const timeContext = getAnalysisTimeContext(language);
 
@@ -337,6 +476,9 @@ export function buildPrompt({ cryptoInfo, cryptoData, analysisType, language, we
        this used to throw "Cannot read properties of undefined (reading 'sma20')". */
     const rawIndicators = cryptoData.technicalIndicators;
     const na = language === 'fa' ? 'در دسترس نیست' : 'N/A';
+    /* Drives both new optional blocks: the RWA feed only answers for the assets
+       mapped in TOKENIZED_STOCKS, so a crypto run must not even hint at it. */
+    const isStock = Boolean(TOKENIZED_STOCKS[String(cryptoInfo?.symbol || '').trim().toUpperCase()]);
     /* A delisted asset (no klines anywhere) leaves every nested indicator group
        absent as well, and the templates read bollingerBands.upper next — so the
        whole prompt build threw before the request was even sent. Defaulting the
@@ -359,6 +501,7 @@ export function buildPrompt({ cryptoInfo, cryptoData, analysisType, language, we
     const formattedPrice = formatPrice(cryptoData.price);
     const formattedSMA20 = fmtInd(indicators.sma20);
     const formattedSMA50 = fmtInd(indicators.sma50);
+    const formattedSMA150 = fmtInd(indicators.sma150);
     const formattedSMA200 = fmtInd(indicators.sma200); // SMA200
 
     // سطوح حمایت و مقاومت بر اساس نوع تحلیل
@@ -407,6 +550,17 @@ export function buildPrompt({ cryptoInfo, cryptoData, analysisType, language, we
        the search was skipped or failed instead of silently omitting the block. */
     const webStatus = webSearch?.ok ? 'ok' : (webSearch?.error === 'NO_SEARCH_KEY' ? 'skipped' : 'failed');
     if (webStatus !== 'ok') missing.push(language === 'fa' ? 'نتایج جستجوی وب زنده' : 'live web search results');
+    /* Same honesty for the two new sources: an xStock whose RWA call failed must
+       not get a remembered P/E, and a young asset without 50 candles has no
+       trend template — the model has to say both are absent. */
+    if (isStock && !fundamentals) {
+        missing.push(language === 'fa'
+            ? 'بنیادهای سهامِ زیرِ توکن (P/E، بازده سود، بازه ۵۲ هفته از Binance RWA)'
+            : 'underlying-equity fundamentals (P/E, dividend yield, 52-week band from Binance RWA)');
+    }
+    if (rawIndicators && !trendTemplate) {
+        missing.push(language === 'fa' ? 'چک‌لیست روند SEPA (کمتر از ۵۰ کندل روزانه)' : 'SEPA trend checklist (fewer than 50 daily candles)');
+    }
     const missingList = missing.length ? missing.join(language === 'fa' ? '، ' : ', ') : (language === 'fa' ? 'موردی' : 'none');
 
     const dataNote = (language === 'fa') ?
@@ -421,10 +575,23 @@ export function buildPrompt({ cryptoInfo, cryptoData, analysisType, language, we
 
     /* Inserted after the sentiment/news data section and before the CRITICAL
        NOTE in all four templates — a pure block insertion, no restructuring. */
-    const webBlock = buildWebBlock(webSearch, timeContext.iso);
+    let webLimit = WEB_BLOCK_LIMIT;
+    let webBlock = buildWebBlock(webSearch, timeContext.iso, webLimit);
     const forecastBlock = buildForecastBlock(forecast, timeContext.iso);
+    /* Empty when the asset is plain crypto or the RWA call failed, so the
+       templates keep the exact length class they had before this feature. */
+    const fundBlock = buildFundamentalsBlock(isStock ? fundamentals : null);
+    const trendBlock = buildTrendBlock(trendTemplate);
+    const instrBlock = analysisType === 'long'
+        ? buildInstructionsBlock({ language, fundamentals: isStock ? fundamentals : null, trendTemplate, marketStatus, isStock })
+        : '';
+    const optional = [fundBlock, trendBlock, instrBlock].filter(Boolean);
+    const optionalText = optional.length ? `\n\n${optional.join('\n\n')}` : '';
 
-
+    /* Wrapped in a closure because the budget below may rebuild the whole
+       message with a shorter web block — the templates interpolate `webBlock`,
+       so a single `return` would make that impossible. */
+    const renderTemplate = () => {
     if (language === 'fa') {
         if (analysisType === 'short') {
             return `لطفاً یک تحلیل کوتاه‌مدت جامع و بسیار دقیق برای ارز دیجیتال ${cryptoInfo.name} (${cryptoInfo.symbol}) ارائه دهید.
@@ -455,6 +622,7 @@ export function buildPrompt({ cryptoInfo, cryptoData, analysisType, language, we
     - MACD: ${indicators.macd ?? na}
     - SMA20: $${formattedSMA20}
     - SMA50: $${formattedSMA50}
+    - SMA150: $${formattedSMA150}
     - SMA200: $${formattedSMA200}
     - باندهای بولینگر: 
     بالا=${fmtWith$(indicators.bollingerBands.upper)}, 
@@ -490,7 +658,7 @@ export function buildPrompt({ cryptoInfo, cryptoData, analysisType, language, we
 
     ${webBlock}
 
-    ${forecastBlock}
+    ${forecastBlock}${optionalText}
 
     **توجه بسیار مهم:** این تحلیل در تاریخ ${timeContext.currentDate} و ساعت ${timeContext.currentTime} انجام شده است. لطفاً تحلیل خود را کاملاً بر اساس شرایط فعلی بازار و داده‌های ارائه شده در این تاریخ انجام دهید. از اشاره به رویدادها یا شرایط تاریخی گذشته خودداری کنید.
 
@@ -556,6 +724,7 @@ export function buildPrompt({ cryptoInfo, cryptoData, analysisType, language, we
     - MACD: ${indicators.macd ?? na}
     - SMA20: $${formattedSMA20}
     - SMA50: $${formattedSMA50}
+    - SMA150: $${formattedSMA150}
     - SMA200: $${formattedSMA200}
     - باندهای بولینگر (پریود 50): 
     بالا=${fmtWith$(indicators.bollingerBands.upper)}, 
@@ -586,7 +755,7 @@ export function buildPrompt({ cryptoInfo, cryptoData, analysisType, language, we
 
     ${webBlock}
 
-    ${forecastBlock}
+    ${forecastBlock}${optionalText}
 
     **توجه بسیار مهم:** این تحلیل در تاریخ ${timeContext.currentDate} و ساعت ${timeContext.currentTime} انجام شده است. لطفاً تحلیل بلندمدت خود را با توجه به شرایط فعلی بازار و چشم‌انداز آینده بر اساس وضعیت کنونی ارائه دهید.
 
@@ -661,6 +830,7 @@ export function buildPrompt({ cryptoInfo, cryptoData, analysisType, language, we
     - MACD: ${indicators.macd ?? na}
     - SMA20: $${formattedSMA20}
     - SMA50: $${formattedSMA50}
+    - SMA150: $${formattedSMA150}
     - SMA200: $${formattedSMA200}
     - Bollinger Bands: 
     upper=${fmtWith$(indicators.bollingerBands.upper)}, 
@@ -696,7 +866,7 @@ export function buildPrompt({ cryptoInfo, cryptoData, analysisType, language, we
 
     ${webBlock}
 
-    ${forecastBlock}
+    ${forecastBlock}${optionalText}
 
     **CRITICAL NOTE:**
     This analysis was performed on ${timeContext.currentDate} at ${timeContext.currentTime}. Please provide your analysis entirely based on current market conditions and data as of this date. Do not refer to past historical events or conditions.
@@ -763,6 +933,7 @@ export function buildPrompt({ cryptoInfo, cryptoData, analysisType, language, we
     - MACD: ${indicators.macd ?? na}
     - SMA20: $${formattedSMA20}
     - SMA50: $${formattedSMA50}
+    - SMA150: $${formattedSMA150}
     - SMA200: $${formattedSMA200}
     - Bollinger Bands (50 period): 
     upper=${fmtWith$(indicators.bollingerBands.upper)}, 
@@ -793,7 +964,7 @@ export function buildPrompt({ cryptoInfo, cryptoData, analysisType, language, we
 
     ${webBlock}
 
-    ${forecastBlock}
+    ${forecastBlock}${optionalText}
 
     **CRITICAL NOTE:**
     This analysis was performed on ${timeContext.currentDate} at ${timeContext.currentTime}. Please provide your long-term analysis considering current market conditions and future outlook based on the present situation.
@@ -839,4 +1010,18 @@ export function buildPrompt({ cryptoInfo, cryptoData, analysisType, language, we
     Respond in English and use structured markdown. Use ### for main headings and ** for emphasis. As a senior analyst with 10 years of experience in financial markets and blockchain technology expertise, provide a comprehensive analysis that includes fundamental, technical and on-chain assessment.`;
         }
     }
+    };
+
+    /* The optional blocks are additive, so the total prompt is guarded here:
+       the live-search block is the only elastic part, and trimming a snippet
+       list costs less than truncating a template. */
+    let prompt = renderTemplate();
+    while (prompt.length > PROMPT_CHAR_BUDGET && webLimit > WEB_BLOCK_MIN) {
+        const next = Math.max(WEB_BLOCK_MIN, webLimit - (prompt.length - PROMPT_CHAR_BUDGET));
+        if (next === webLimit) break;
+        webLimit = next;
+        webBlock = buildWebBlock(webSearch, timeContext.iso, webLimit);
+        prompt = renderTemplate();
+    }
+    return prompt;
 }
