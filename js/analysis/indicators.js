@@ -2,6 +2,8 @@
    (RSI, MACD, SMA/EMA, Bollinger, Stochastic, ADX, ATR, OBV, VWAP, Ichimoku,
    Fibonacci, Volume Profile, S/R levels with order blocks). */
 
+import { formatPrice } from '../format.js';
+
 export function formatCalculationNumber(num) {
   if (num === undefined || num === null || isNaN(num)) return 0;
   const number = Number(num);
@@ -363,6 +365,7 @@ export function computeAllIndicators(historicalData) {
     macd: calculateMACD(closes),
     sma20: calculateSMA(closes, 20),
     sma50: calculateSMA(closes, 50),
+    sma150: calculateSMA(closes, 150),
     sma200: calculateSMA(closes, 200),
     ema12: calculateEMA(closes, 12),
     ema26: calculateEMA(closes, 26),
@@ -383,5 +386,136 @@ export function computeAllIndicators(historicalData) {
     resistanceLevelsShort: computeLevels(closes, 'short', 'resistance', historicalData),
     supportLevelsLong: computeLevels(closes, 'long', 'support', historicalData),
     resistanceLevelsLong: computeLevels(closes, 'long', 'resistance', historicalData),
+  };
+}
+
+/* ---------- SEPA trend template (Minervini) ---------- */
+
+/* Pure function, and deliberately conservative: a condition the candle window
+   cannot answer is reported as "unknown", never as a guessed pass — the whole
+   point of the template is that the reader can tell a failing condition from a
+   missing one. Ported from the methodology of himself65/finance-skills
+   `sepa-strategy`; the relative-strength rating has no free source in this
+   panel, so #8 stays unknown unless a caller passes one in.
+
+   `extras` may carry the underlying's 52-week band from the Binance RWA feed,
+   which is wider and more accurate than a truncated candle window. */
+export function computeTrendTemplate(candles, extras = {}) {
+  /* ANTX-style assets (13 candles) have no business being scored at all. */
+  if (!Array.isArray(candles) || candles.length < 50) return null;
+  const closes = candles.map(c => Number(c?.close));
+  const price = closes[closes.length - 1];
+  if (!Number.isFinite(price) || price <= 0) return null;
+
+  const toNum = v => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  /* Two decimals above $100: the shared formatter keeps six, which turned the
+     checklist into "352.469399 vs SMA150 364.0172" — unreadable at a glance. */
+  const fmt = v => {
+    if (!Number.isFinite(v)) return '—';
+    return Math.abs(v) >= 100 ? String(Number(v.toFixed(2))) : formatPrice(v);
+  };
+
+  const sma50 = calculateSMA(closes, 50);
+  const sma150 = calculateSMA(closes, 150);
+  const sma200 = calculateSMA(closes, 200);
+  /* "SMA200 higher than 21 sessions ago" needs a full 200-point window that ends
+     21 candles before the last one, so 221 closes; below that it is unknown. */
+  const sma200Prev = closes.length >= 221 ? calculateSMA(closes.slice(0, -21), 200) : null;
+
+  let week52Low = toNum(extras.week52Low);
+  let week52High = toNum(extras.week52High);
+  let bandSource = 'rwa';
+  if (week52Low === null || week52High === null || week52Low <= 0 || week52High < week52Low) {
+    const win = closes.slice(-252).filter(Number.isFinite);
+    week52Low = Math.min(...win);
+    week52High = Math.max(...win);
+    bandSource = `candles:${win.length}`;
+  }
+  const bandSpan = week52High - week52Low;
+  const bandPos = bandSpan > 0 ? Math.min(1, Math.max(0, (price - week52Low) / bandSpan)) : null;
+
+  const checks = [];
+  /* `detail` stays language-neutral (numbers only); the reason a condition could
+     not be tested travels as an i18n key plus its English text, so the card can
+     localise it while the prompt keeps a readable fallback. */
+  const add = (id, pass, detail, note) => checks.push({
+    id,
+    key: `ttCond${id}`,
+    pass,
+    detail,
+    noteKey: note ? note.key : null,
+    noteArgs: note ? note.args : null,
+    noteEn: note ? note.en : null,
+  });
+  const enough = closes.length;
+
+  if (sma150 === null || sma200 === null) {
+    add(1, 'unknown', `${fmt(price)} · SMA150 ${fmt(sma150)} · SMA200 ${fmt(sma200)}`,
+      { key: 'ttNeedSma', args: { n: enough }, en: `SMA150/SMA200 need ${enough < 150 ? 150 : 200} candles` });
+  } else {
+    add(1, price > sma150 && price > sma200, `${fmt(price)} vs SMA150 ${fmt(sma150)} · SMA200 ${fmt(sma200)}`);
+  }
+
+  if (sma150 === null || sma200 === null) {
+    add(2, 'unknown', `SMA150 ${fmt(sma150)} · SMA200 ${fmt(sma200)}`,
+      { key: 'ttNeedSma', args: { n: enough }, en: `needs both averages, ${enough} candles` });
+  } else {
+    add(2, sma150 > sma200, `SMA150 ${fmt(sma150)} vs SMA200 ${fmt(sma200)}`);
+  }
+
+  if (sma200Prev === null) {
+    add(3, 'unknown', `SMA200 ${fmt(sma200)}`,
+      { key: 'ttNeed221', args: { n: enough }, en: `needs 221 candles, ${enough} held` });
+  } else {
+    add(3, sma200 > sma200Prev, `SMA200 ${fmt(sma200)} vs ${fmt(sma200Prev)} (21 sessions ago)`);
+  }
+
+  if (sma50 === null || sma150 === null || sma200 === null) {
+    add(4, 'unknown', `SMA50 ${fmt(sma50)} · SMA150 ${fmt(sma150)} · SMA200 ${fmt(sma200)}`,
+      { key: 'ttNeedSma', args: { n: enough }, en: `needs three averages, ${enough} candles` });
+  } else {
+    add(4, sma50 > sma150 && sma50 > sma200, `SMA50 ${fmt(sma50)} vs SMA150 ${fmt(sma150)} · SMA200 ${fmt(sma200)}`);
+  }
+
+  if (sma50 === null) {
+    add(5, 'unknown', fmt(price), { key: 'ttNeedSma', args: { n: enough }, en: 'needs 50 candles' });
+  } else {
+    add(5, price > sma50, `${fmt(price)} vs SMA50 ${fmt(sma50)}`);
+  }
+
+  /* The band source is stated once, in the card hint, instead of repeating it on
+     both range rows. */
+  const lowFloor = week52Low * 1.3;
+  add(6, price >= lowFloor, `${fmt(price)} vs 1.3× low ${fmt(lowFloor)}`);
+
+  const highFloor = week52High * 0.75;
+  add(7, price >= highFloor, `${fmt(price)} vs 75% of high ${fmt(highFloor)}`);
+
+  const rs = toNum(extras.relativeStrength);
+  add(8, rs === null ? 'unknown' : rs >= 70, rs === null ? '' : `RS ${rs}`,
+    rs === null ? { key: 'ttNoRs', args: null, en: 'no free relative-strength source in this panel' } : null);
+
+  const passCount = checks.filter(c => c.pass === true).length;
+  const core = [0, 1, 2, 3, 4].every(i => checks[i].pass === true);
+
+  /* Stage is a conclusion, so it is only issued when SMA200 — the anchor of every
+     stage definition — could actually be computed. */
+  let stage = null;
+  if (sma200 !== null) {
+    const rising = sma200Prev === null ? null : sma200 > sma200Prev;
+    if (passCount >= 6 && core) stage = 2;
+    else if (price < sma200 && rising === false) stage = 4;
+    else if (price >= sma200) stage = bandPos !== null && bandPos >= 0.7 ? 3 : 1;
+    else stage = 1;
+  }
+
+  return {
+    checks,
+    stage,
+    passCount,
+    values: { price, sma50, sma150, sma200, sma200Prev, week52Low, week52High, bandSource, bandPos, candles: enough },
   };
 }
