@@ -184,6 +184,33 @@ export const CRYPTOS = [
      (verified via the TradingView scanner: "Intel xStock / Tether"). The full
      equity forecast still arrives by mapping INTCX -> INTC on TipRanks/CNN. */
   { c: 'intel-xstock', t: 'INTCX', i: 'intel-xstock', en: 'Intel xStock', fa: 'اینتل استاک', cg: 'intel-xstock', cp: null, tv: 'KUCOIN:INTCXUSDT' },
+  /* Added in V5.6 — five bStocks (B suffix on BNB Smart Chain), the tokens the
+     owner actually holds in Trust Wallet. Every field was re-checked against the
+     live APIs on 2026-12-13:
+       • Binance spot: all five pairs answer /ticker/24hr and /api/v3/klines
+         (COINB 160, PLTRB 167, NFLXB 131, AMDB 174, ORCLB 145 daily candles), so
+         price, candles and indicators ride the same path as SPCXB — market.js
+         needed no change.
+       • CoinGecko ids are NOT uniform for bStocks (compare tesla-bstocks-… vs
+         nvidia-bstocks), so each id came from /search?query=<T> and was confirmed
+         with /coins/markets.
+       • CoinPaprika: only PLTRB and AMDB have a listing with a live USD quote;
+         COINB/NFLXB/ORCLB are absent (search returns nothing and the guessed
+         ids answer 404), hence cp: null per row below.
+       • Fundamentals come from the public RWA feed; NFLXB is stamped
+         assetType=null there, which is why rwa.js now trusts an exact-token row
+         whatever its assetType (dynamic/ai still returns P/E 17.21 and a
+         52-week 56.56–108.945 band for it).
+     Deliberately NOT added this round: bStock twins of companies already covered
+     by xStocks (TSLAB, NVDAB, …), ETFs (SPYB/QQQB are assetType 3), leveraged or
+     inverse tokens, the five HK listings (no Binance pair, no Paprika row, no
+     bapi equity), BRKBB (no Binance spot pair) and CSCOB (absent from the
+     bStocks asset list entirely). */
+  { c: 'coinbase-bstocks-tokenized-stock', t: 'COINB', i: 'coinbase-bstocks', en: 'Coinbase (bStocks)', fa: 'کوین‌بیس استاک (bStocks)', cg: 'coinbase-bstocks-tokenized-stock', cp: null /* Paprika has no COINB listing: search returns Coinbase Wrapped BTC instead */, tv: 'BINANCE:COINBUSDT' },
+  { c: 'palantir-technologies-bstocks-tokenized-stock', t: 'PLTRB', i: 'palantir-bstocks', en: 'Palantir (bStocks)', fa: 'پالانتیر استاک (bStocks)', cg: 'palantir-technologies-bstocks-tokenized-stock', cp: 'pltrb-palantir-technologies-bstocks-tokenized-stock', tv: 'BINANCE:PLTRBUSDT' },
+  { c: 'netflix-bstocks-tokenized-stock', t: 'NFLXB', i: 'netflix-bstocks', en: 'Netflix (bStocks)', fa: 'نتفلیکس استاک (bStocks)', cg: 'netflix-bstocks-tokenized-stock', cp: null /* Paprika search for NFLXB returns zero currencies */, tv: 'BINANCE:NFLXBUSDT' },
+  { c: 'advanced-micro-devices-bstocks-tokenized-stock', t: 'AMDB', i: 'amd-bstocks', en: 'AMD (bStocks)', fa: 'ای‌ام‌دی استاک (bStocks)', cg: 'advanced-micro-devices-bstocks-tokenized-stock', cp: 'amdb-advanced-micro-devices-bstocks-tokenized-stock', tv: 'BINANCE:AMDBUSDT' },
+  { c: 'oracle-bstocks-tokenized-stock', t: 'ORCLB', i: 'oracle-bstocks', en: 'Oracle (bStocks)', fa: 'اوراکل استاک (bStocks)', cg: 'oracle-bstocks-tokenized-stock', cp: null /* Paprika search for ORCLB returns zero currencies */, tv: 'BINANCE:ORCLBUSDT' },
 ];
 
 export function cryptoInfo(slug, language) {
