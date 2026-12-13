@@ -87,11 +87,13 @@ export function rwaTokenList() {
     }
     if (!json || json.code !== '000000' || !Array.isArray(json.data)) return null;
 
-    const any = {};
-    const exact = {};
+    /* Precedence per ticker: exact-token match > assetType===1 > EVM chain.
+       A single ranked map replaces the old two-bucket version so the rules below
+       stay in one place. */
+    const map = {};
+    const rank = {};
     for (const row of json.data) {
-      /* assetType 1 is the equity row; 2/3 are funds, indices and wrappers. */
-      if (!row || row.assetType !== 1) continue;
+      if (!row) continue;
       const ticker = String(row.ticker || '').toUpperCase();
       const tokens = ANALYSABLE[ticker];
       if (!tokens) continue;
@@ -104,17 +106,22 @@ export function rwaTokenList() {
         multiplier: num(row.multiplier),
       };
       if (!entry.chainId || !entry.contractAddress) continue;
-      if (!any[ticker]) any[ticker] = entry;
-      else if (isEvm(entry.chainId) && !isEvm(any[ticker].chainId)) any[ticker] = entry;
-      /* One company has an xStock, a bStock and a per-chain wrapper; the wrapper
-         whose symbol IS the catalog token (TSLAx for TSLAX) is the one whose
-         on-chain price and token market cap describe what the user selected. The
-         equity figures are identical for every wrapper. */
-      if (tokens.includes(entry.symbol)) {
-        if (!exact[ticker] || (isEvm(entry.chainId) && !isEvm(exact[ticker].chainId))) exact[ticker] = entry;
+      /* The wrapper whose symbol IS the catalog token (TSLAx for TSLAX, COINB for
+         COINB) is accepted whatever assetType the feed stamps: a row carrying the
+         user's own symbol cannot be a different product, and dynamic/ai answers
+         fundamentals with its chainId/contractAddress. This matters because the
+         list marks NFLXB assetType=null (verified 2026-12-14) while SPYB/QQQB
+         legitimately come back as 3 (index/fund products) — filtering on
+         assetType===1 alone silently dropped NFLXB. Non-exact rows still need
+         assetType===1, so funds and indices cannot impersonate an equity. */
+      const isExact = tokens.includes(entry.symbol);
+      if (!isExact && row.assetType !== 1) continue;
+      const score = (isExact ? 4 : 0) + (row.assetType === 1 ? 2 : 0) + (isEvm(entry.chainId) ? 1 : 0);
+      if (!(ticker in map) || score > rank[ticker]) {
+        map[ticker] = entry;
+        rank[ticker] = score;
       }
     }
-    const map = { ...any, ...exact };
     cachePut(key, map);
     return map;
   })().finally(() => { listPending = null; });
