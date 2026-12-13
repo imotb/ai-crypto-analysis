@@ -463,8 +463,63 @@ html[data-theme='dark'] .combo-pop {
 .ind-chip .ind-val { font-size: 1.02rem; font-weight: 800; margin-top: 2px; }
 .ind-chip .ind-note { font-size: .72rem; color: var(--text-3); }
 
-/* ---------- Levels ---------- */
-.levels-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
+/* ---------- Binance RWA chips (tokenized stocks) ---------- */
+/* A full-width strip under the stats row: the hero column is a quarter of the
+   grid, which wrapped every chip onto three lines. */
+.rwa-chips {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-top: calc(var(--space-4) * -1);
+}
+.rwa-chip {
+  display: inline-flex; align-items: baseline; gap: 5px;
+  padding: 4px 11px; border-radius: var(--radius-pill);
+  font-size: .74rem; font-weight: 600; color: var(--text-2);
+  background: var(--glass-2); border: 1px solid var(--border);
+  max-width: 100%;
+}
+.rwa-chip-label { color: var(--text-3); font-weight: 700; letter-spacing: .02em; }
+.rwa-chip-value { color: var(--text); }
+.rwa-chip-market { align-items: center; gap: 7px; }
+.rwa-chip-market .rwa-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.rwa-chip-market.is-open { color: var(--success); border-color: rgba(16,185,129,.35); background: rgba(16,185,129,.12); }
+.rwa-chip-market.is-open .rwa-dot { background: var(--success); }
+.rwa-chip-market.is-closed .rwa-dot { background: var(--text-3); }
+
+/* ---------- SEPA trend template ---------- */
+.tt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.tt-row {
+  display: grid; gap: 2px 10px; align-items: baseline;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  /* Explicit areas: the detail line always sits under its label, never in the
+     state column, whatever the text length. */
+  grid-template-areas: "mark label state" ". detail detail";
+  padding: 8px 12px; border-radius: var(--radius-sm);
+  background: var(--glass-2); border: 1px solid var(--border);
+}
+.tt-mark { grid-area: mark; font-size: .86rem; font-weight: 800; line-height: 1; text-align: center; }
+.tt-row.is-pass .tt-mark { color: var(--success); }
+.tt-row.is-fail .tt-mark { color: var(--danger); }
+.tt-row.is-unknown .tt-mark { color: var(--text-3); }
+.tt-label { grid-area: label; font-size: .8rem; font-weight: 600; color: var(--text); min-width: 0; }
+.tt-detail { grid-area: detail; font-size: .72rem; color: var(--text-3); overflow-wrap: anywhere; }
+.tt-state { grid-area: state; font-size: .68rem; font-weight: 700; color: var(--text-3); white-space: nowrap; }
+.tt-row.is-pass .tt-state { color: var(--success); }
+.tt-row.is-fail .tt-state { color: var(--danger); }
+.tt-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: var(--space-3); }
+.tt-stage {
+  display: inline-flex; align-items: baseline; gap: 6px;
+  padding: 4px 12px; border-radius: var(--radius-pill);
+  font-size: .76rem; font-weight: 700;
+  background: var(--glass-3); border: 1px solid var(--border-strong); color: var(--text);
+}
+.tt-stage.stage-2 { color: var(--success); border-color: rgba(16,185,129,.35); background: rgba(16,185,129,.12); }
+.tt-stage.stage-4 { color: var(--danger); border-color: rgba(244,63,94,.35); background: rgba(244,63,94,.12); }
+.tt-stage.stage-1, .tt-stage.stage-3 { color: var(--warning); border-color: rgba(245,158,11,.35); background: rgba(245,158,11,.12); }
+.tt-stage.is-unknown { color: var(--text-3); }
+.tt-stage-name { font-weight: 600; font-size: .72rem; color: inherit; opacity: .85; }
+.tt-score { font-size: .74rem; color: var(--text-2); margin-inline-start: auto; }
+
+/* ---------- Levels ---------- */.levels-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
 .level-col h4 { font-size: .8rem; color: var(--text-2); margin-bottom: var(--space-3); display: flex; align-items: center; gap: 8px; }
 .level-row {
   display: grid; grid-template-columns: 1fr auto auto; gap: var(--space-3); align-items: center;
@@ -898,6 +953,11 @@ body.pdf-mode .topbar-actions, body.pdf-mode .report-toolbar { display: none; }
   .fc-gauge-row { break-inside: avoid; }
   .fc-values, .fc-values-row, .fc-values-dot, .fc-values-num, .fc-values-src { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .fc-values, .fc-values-row { box-shadow: none; }
+  /* RWA chips and the SEPA rows keep their fill; a template row split across two
+     pages loses the mark/label pairing, so each row stays whole instead. */
+  .rwa-chip, .tt-row, .tt-stage { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .rwa-chip { box-shadow: none; }
+  .tt-row { break-inside: avoid; }
 }
 /* html2canvas(-pro) falls back to per-glyph text drawing whenever computed
    letter-spacing is non-zero, which destroys Arabic-script shaping (joined
@@ -919,3 +979,11 @@ body.pdf-mode .fc-mini-fill, body.pdf-mode .fc-stat { print-color-adjust: exact;
 body.pdf-mode .fc-values, body.pdf-mode .fc-values-row, body.pdf-mode .fc-values-dot,
 body.pdf-mode .fc-values-num, body.pdf-mode .fc-values-src { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 body.pdf-mode .fc-values, body.pdf-mode .fc-values-row { box-shadow: none; }
+/* Same treatment for the RWA chips and the SEPA checklist rows as in @media
+   print: html2canvas drops box shadows and clips nowrap text, and a row split
+   across a page boundary reads as two unrelated rows. */
+body.pdf-mode .rwa-chip,
+body.pdf-mode .tt-row,
+body.pdf-mode .tt-stage { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+body.pdf-mode .rwa-chip { box-shadow: none; }
+body.pdf-mode .tt-row { break-inside: avoid; }
