@@ -23,13 +23,21 @@ const TOTAL_LIMIT = 12;
 /* Tokenized stocks trade on crypto rails, but users need the REAL equity pages
    (Yahoo/Barchart/Perplexity list the underlying, not the token). An explicit map
    beats a "strip trailing X" heuristic: TTWO has no X, and future xStocks could
-   break that pattern silently. Keys are catalog tickers. */
+   break that pattern silently. Keys are catalog tickers.
+   V5.6 bStocks keys keep their B suffix; the values are the underlying tickers
+   read from the source's own field, never derived — the same list also contains
+   MUB→MU, NUB→NU, GSB→GS and CRMB→CRM, so a "drop the last letter" rule would
+   silently point those at the wrong company. */
 export const TOKENIZED_STOCKS = {
   GOOGLX: 'GOOGL', NVDAX: 'NVDA', AAPLX: 'AAPL', TSLAX: 'TSLA', CRCLX: 'CRCL',
   MSTRX: 'MSTR',  SPYX: 'SPY',  METAX: 'META', CSCOX: 'CSCO', AVGOX: 'AVGO',
   CRWDX: 'CRWD',  AMZNX: 'AMZN', TTWO: 'TTWO',
   MSFTX: 'MSFT',  IBMX: 'IBM',  SPCXB: 'SPCX', ANTX: 'ANT',
   INTCX: 'INTC',
+  /* bStocks (BNB Smart Chain, B suffix) added in V5.6 — underlyings confirmed
+     against the RWA list's `ticker` field on 2026-12-14. */
+  COINB: 'COIN',  PLTRB: 'PLTR', NFLXB: 'NFLX',
+  AMDB: 'AMD',    ORCLB: 'ORCL',
 };
 
 /* Per-source symbol formats are verified against the live URLs: Yahoo pages are
