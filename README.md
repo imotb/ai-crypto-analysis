@@ -192,9 +192,6 @@ js/
     combo.js            accessible search combobox (replaces jQuery Select2)
     views.js            renderers + DOMPurify/XSS sanitizer + safe link filtering
     widgets.js          TradingView advanced-chart embed
-tests/
-  trend-template.test.mjs  node:test unit tests for computeTrendTemplate (stage 2/4, unknown rows, short history)
-package.json          "type": "module" only — there is still no build step and no dependency
 ```
 
 **Running the unit tests:** `node --test tests/trend-template.test.mjs` (or `npm test`). The site itself
