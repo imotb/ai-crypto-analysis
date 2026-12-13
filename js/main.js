@@ -8,7 +8,9 @@ import { fetchBlockchainData, calculateAdvancedNetworkMetrics, fetchFearGreedInd
 import { runWebSearch } from './services/websearch.js';
 /* Same key, same non-fatal contract: Reader pages for the analyst forecast. */
 import { runAnalystForecast } from './services/forecast.js';
-import { computeAllIndicators } from './analysis/indicators.js';
+/* Keyless Binance RWA: equity fundamentals + US session state for xStocks only. */
+import { rwaForStock } from './services/rwa.js';
+import { computeAllIndicators, computeTrendTemplate } from './analysis/indicators.js';
 import { buildPrompt } from './analysis/promptBuilder.js';
 import { initRipple, applyTheme, toast, revealCards } from './ui/fx.js';
 import { createCombo } from './ui/combo.js';
@@ -175,8 +177,10 @@ function rerenderResults() {
   if (!d.info || !d.quote) return;
   d.info = cryptoInfo(d.info.id, state.lang);
   views.renderStats({ quote: d.quote, cryptoInfo: d.info, fearGreed: d.fearGreedIndex }, state.lang);
+  views.renderRwaChips({ fundamentals: d.fundamentals, marketStatus: d.marketStatus }, state.lang);
   views.setKlineSourceNote(d.klineSource ?? null, d.klineCachedAt ?? null, state.lang);
   views.renderIndicators(d.technicalIndicators, state.lang);
+  views.renderTrendTemplate(d.trendTemplate, state.lang);
   views.renderLevels(d, state.lang);
   views.renderVolumeProfile(d.technicalIndicators?.volumeProfile, state.lang);
   views.renderFibonacci(d.technicalIndicators?.fibonacci, d.quote?.price, state.lang);
@@ -229,12 +233,16 @@ async function startAnalysis() {
   try {
     // STEP 1: live quote + history in parallel
     views.setStep('price', 'active');
-    const [quote, historical] = await Promise.all([
+    /* Keyless, CORS-open Binance RWA (equity fundamentals + US session state).
+       It runs beside the quote so its latency is free, resolves to nulls for
+       plain crypto, and can never break the run. */
+    const [quote, historical, rwa] = await Promise.all([
       fetchRealTimeData(info, { apiKey: state.webSearchKey || null }),
       fetchHistoricalData(info, { apiKey: state.webSearchKey || null }).catch(e => {
         console.warn('Historical data failed:', e);
         return [];
       }),
+      rwaForStock(info),
     ]);
     const filled = await enrichFromCoinGecko(info, quote);
     // Prompt builder and views read quote fields at the top level of cryptoData
@@ -250,6 +258,8 @@ async function startAnalysis() {
       atl: filled.atl ?? null,
       marketCapRank: filled.marketCapRank ?? null,
       historicalData: historical,
+      fundamentals: rwa.fundamentals,
+      marketStatus: rwa.marketStatus,
     });
     state.data.quote = filled;
     state.data.historicalData = historical;
@@ -259,11 +269,20 @@ async function startAnalysis() {
     state.data.klineCachedAt = historical[0]?.cachedAt ?? null;
     views.setKlineSourceNote(state.data.klineSource, state.data.klineCachedAt, state.lang);
     views.renderStats({ quote: filled, cryptoInfo: info, fearGreed: null }, state.lang);
+    views.renderRwaChips(rwa, state.lang);
     state.data.renderSnapshot = true;
     views.setStep('price', 'done');
 
     // STEP 2: indicators (local computation, instant once data exists)
     views.setStep('indicators', 'active');
+    /* Minervini checklist, computed from the same candles as the indicators and
+       anchored on the RWA 52-week band when the feed had one. Null (card hidden)
+       for a young asset like ANTX with 13 bars. */
+    state.data.trendTemplate = computeTrendTemplate(historical, {
+      week52Low: state.data.fundamentals?.week52Low,
+      week52High: state.data.fundamentals?.week52High,
+    });
+    views.renderTrendTemplate(state.data.trendTemplate, state.lang);
     if (historical.length >= 2) {
       const calc = computeAllIndicators(historical);
       Object.assign(state.data, calc);
@@ -290,8 +309,9 @@ async function startAnalysis() {
       runWebSearch({ apiKey: state.webSearchKey, cryptoInfo: info, lang: state.lang }),
       /* Reader pages take longer than a search query, so the forecast joins the
          same batch: its latency hides behind the other services and a failure
-         costs one card, never the report. */
-      runAnalystForecast({ apiKey: state.webSearchKey, cryptoInfo: info }),
+         costs one card, never the report. The RWA 52-week band, if STEP 1 got
+         one, replaces the fragile text-scanned range inside the service. */
+      runAnalystForecast({ apiKey: state.webSearchKey, cryptoInfo: info, fundamentals: state.data.fundamentals }),
     ]);
     const support = onchainSupportFor(info.symbol);
     state.data.onchainSupport = support;
@@ -352,6 +372,9 @@ async function startAnalysis() {
       language: state.lang,
       webSearch,
       forecast,
+      fundamentals: state.data.fundamentals,
+      trendTemplate: state.data.trendTemplate,
+      marketStatus: state.data.marketStatus,
     });
     const ctrl = new AbortController();
     /* The exchange is now up to three stitched requests (initial + two automatic
