@@ -121,6 +121,15 @@ export function showResultsSkeleton() {
   $('heroPrice').classList.add('sk');
   const age = $('priceAge'); if (age) { age.hidden = true; age.textContent = ''; }
   const kn = $('klineSourceNote'); if (kn) { kn.hidden = true; kn.textContent = ''; }
+  /* Both are tokenized-stock only, so a leftover chip from the previous run
+     would read as live data on a crypto analysis. */
+  const chips = $('rwaChips'); if (chips) { chips.hidden = true; chips.innerHTML = ''; }
+  const trend = $('trendCard');
+  if (trend) {
+    trend.hidden = true;
+    const th = $('trendHint'); if (th) { th.hidden = true; th.textContent = ''; }
+    const tc = $('trendContent'); if (tc) tc.innerHTML = '';
+  }
   ['statChange', 'statVolume', 'fgValue'].forEach(id => { const el = $(id); el.textContent = ''; el.classList.add('sk'); });
   setHTML($('liveChartContainer'), skeletonBlock(440));
   setHTML($('indicatorsGrid'), Array.from({ length: 8 }, () => skeletonBlock(64)).join(''));
@@ -234,6 +243,7 @@ export function renderIndicators(ind, lang) {
     ['ATR (14)', fmtNum(ind.atr), '', ''],
     ['SMA 20', fmtNum(ind.sma20), '', ''],
     ['SMA 50', fmtNum(ind.sma50), '', ''],
+    ['SMA 150', fmtNum(ind.sma150), '', ''],
     ['SMA 200', fmtNum(ind.sma200), '', ''],
     ['EMA 12 / 26', `${fmtNum(ind.ema12)} / ${fmtNum(ind.ema26)}`, '', ''],
     ['Stochastic %K/%D', `${fmtNum(stoch.k)} / ${fmtNum(stoch.d)}`,
@@ -247,13 +257,191 @@ export function renderIndicators(ind, lang) {
   el.innerHTML = rows.map(([name]) => chip(name)).join('');
   // Values are filled via textContent so no computed number can become an HTML sink.
   el.querySelectorAll('.ind-chip').forEach((node, i) => {
-    const [, value, note, cls] = rows[i];
+    const [name, value, note, cls] = rows[i];
+    node.querySelector('.ind-name').textContent = name;
     node.querySelector('.ind-val').textContent = value;
     if (cls) node.querySelector('.ind-val').classList.add(cls);
     const noteEl = node.querySelector('.ind-note');
     if (note) noteEl.textContent = note;
     else noteEl.remove();
   });
+}
+
+/* ---------- tokenized-equity chips (Binance RWA) ---------- */
+
+/* Two muted chip groups under the hero price, present only when the asset is a
+   tokenized stock: the underlying's fundamentals and the US equity session
+   state. Built with createElement/textContent like every other card, so no
+   computed number can become an HTML sink. */
+
+function rwaChip(label, value, title) {
+  const el = document.createElement('span');
+  el.className = 'rwa-chip';
+  const l = document.createElement('span');
+  l.className = 'rwa-chip-label';
+  l.textContent = label;
+  const v = document.createElement('span');
+  v.className = 'rwa-chip-value num';
+  v.setAttribute('dir', 'ltr');
+  v.textContent = value;
+  if (title) el.title = title;
+  el.append(l, v);
+  return el;
+}
+
+/* The API quotes the next session in UTC and the chip keeps UTC, so the number
+   can never be mistaken for a local market open. fa-IR renders Persian digits. */
+function utcTime(iso, lang) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  if (lang === 'fa') {
+    try {
+      const nf = new Intl.NumberFormat('fa-IR', { minimumIntegerDigits: 2 });
+      return `${nf.format(d.getUTCHours())}:${nf.format(d.getUTCMinutes())}`;
+    } catch { /* fall through to ASCII digits */ }
+  }
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+}
+
+export function renderRwaChips({ fundamentals, marketStatus }, lang) {
+  const box = $('rwaChips');
+  if (!box) return;
+  box.innerHTML = '';
+  const dict = T[lang];
+  const src = dict.rwaSource;
+
+  if (fundamentals) {
+    const f = fundamentals;
+    const who = f.ticker ? `${f.ticker} · ${src}` : src;
+    if (hasValue(f.pe)) box.append(rwaChip(dict.rwaPe, formatPrice(f.pe), `${dict.rwaPe} · ${who}`));
+    if (hasValue(f.divYield) && Number(f.divYield) > 0) {
+      box.append(rwaChip(dict.rwaDiv, `${formatPrice(f.divYield)}%`, `${dict.rwaDiv} · ${who}`));
+    }
+    if (hasValue(f.marketCap)) box.append(rwaChip(dict.rwaMktCap, formatCompact(f.marketCap), `${dict.rwaMktCap} · ${who}`));
+    /* Kept here as well as on the forecast gauge: when the Jina read of TipRanks
+       or CNN fails, this chip is the only place the (now RWA-sourced) 52-week
+       band still shows, which is the whole point of moving it off the parser. */
+    if (hasValue(f.week52Low) && hasValue(f.week52High)) {
+      box.append(rwaChip(dict.forecastWeek52, `$${formatPrice(f.week52Low)} – $${formatPrice(f.week52High)}`, `${dict.forecastWeek52} · ${who}`));
+    }
+    if (hasValue(f.holders)) {
+      const extra = hasValue(f.onchainPrice) ? ` · $${formatPrice(f.onchainPrice)}` : '';
+      box.append(rwaChip(dict.rwaHolders, Number(f.holders).toLocaleString('en-US'), `${dict.rwaHolders}${extra} · ${src}`));
+    }
+  }
+
+  if (marketStatus) {
+    const m = marketStatus;
+    const open = m.openState === true;
+    const el = document.createElement('span');
+    el.className = `rwa-chip rwa-chip-market ${open ? 'is-open' : 'is-closed'}`;
+    const dot = document.createElement('span');
+    dot.className = 'rwa-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    const txt = document.createElement('span');
+    if (open) {
+      txt.textContent = dict.rwaMarketOpen;
+    } else {
+      /* Binance writes the reason in English only, so the weekend/holiday code
+         is localised and anything else (earnings, split, halt) shows as sent. */
+      const reason = m.reasonCode === 'MARKET_CLOSED'
+        ? dict.rwaReasonMarketClosed
+        : (m.reasonMsg || m.marketStatus || '');
+      let label = dict.rwaMarketClosed;
+      if (reason) label += ` — ${reason}`;
+      const t = m.nextOpen ? utcTime(m.nextOpen, lang) : null;
+      if (t) label += ` · ${dict.rwaMarketOpens} ${t} UTC`;
+      txt.textContent = label;
+    }
+    el.append(dot, txt);
+    el.title = `${src}${m.marketStatus ? ` · ${String(m.marketStatus).toUpperCase()}` : ''}`;
+    box.append(el);
+  }
+
+  box.hidden = !box.childNodes.length;
+}
+
+/* ---------- SEPA trend template ---------- */
+
+/* Null result means the candle window was too short to score anything: the card
+   is hidden rather than showing eight question marks. */
+export function renderTrendTemplate(tt, lang) {
+  const card = $('trendCard');
+  const el = $('trendContent');
+  const hint = $('trendHint');
+  if (!card || !el) return;
+  if (!tt || !Array.isArray(tt.checks) || !tt.checks.length) {
+    card.hidden = true;
+    el.innerHTML = '';
+    if (hint) { hint.hidden = true; hint.textContent = ''; }
+    return;
+  }
+
+  const dict = T[lang];
+  card.hidden = false;
+  el.innerHTML = '';
+
+  const list = document.createElement('ul');
+  list.className = 'tt-list';
+  for (const c of tt.checks) {
+    const state = c.pass === true ? 'pass' : c.pass === false ? 'fail' : 'unknown';
+    const li = document.createElement('li');
+    li.className = `tt-row is-${state}`;
+
+    const mark = document.createElement('span');
+    mark.className = 'tt-mark';
+    mark.setAttribute('aria-hidden', 'true');
+    mark.textContent = state === 'pass' ? '✓' : state === 'fail' ? '✗' : '?';
+
+    const label = document.createElement('span');
+    label.className = 'tt-label';
+    label.textContent = dict[c.key] || `#${c.id}`;
+
+    const detail = document.createElement('span');
+    detail.className = 'tt-detail num';
+    detail.setAttribute('dir', 'ltr');
+    /* The note explains why a row is unknown; it is localised here because the
+       checklist itself is computed in a dictionary-free pure module. */
+    const noteTpl = c.noteKey ? dict[c.noteKey] : null;
+    const note = noteTpl ? noteTpl.replace('{n}', c.noteArgs?.n ?? '').replace('{band}', c.noteArgs?.band ?? '') : '';
+    detail.textContent = [String(c.detail || ''), note].filter(Boolean).join(' · ');
+
+    const word = document.createElement('span');
+    word.className = 'tt-state';
+    word.textContent = dict[state === 'pass' ? 'ttPass' : state === 'fail' ? 'ttFail' : 'ttUnknown'];
+
+    li.append(mark, label, detail, word);
+    list.append(li);
+  }
+  el.append(list);
+
+  const foot = document.createElement('div');
+  foot.className = 'tt-foot';
+  const chip = document.createElement('span');
+  chip.className = `tt-stage${tt.stage ? ` stage-${tt.stage}` : ' is-unknown'}`;
+  const stageLabel = document.createElement('span');
+  stageLabel.className = 'tt-stage-label';
+  const numFmt = new Intl.NumberFormat(lang === 'fa' ? 'fa-IR' : 'en-US');
+  stageLabel.textContent = tt.stage
+    ? `${dict.trendStage} ${numFmt.format(tt.stage)}`
+    : `${dict.trendStage}: ${dict.ttUnknown}`;
+  const stageName = document.createElement('span');
+  stageName.className = 'tt-stage-name';
+  stageName.textContent = tt.stage ? (dict[`trendStageName${tt.stage}`] || '') : '';
+  chip.append(stageLabel, stageName);
+
+  const score = document.createElement('span');
+  score.className = 'tt-score num';
+  score.setAttribute('dir', 'ltr');
+  score.textContent = `${tt.passCount}/8`;
+
+  foot.append(chip, score);
+  el.append(foot);
+
+  if (hint) {
+    hint.textContent = `${dict.forecastWeek52}: ${tt.values?.bandSource === 'rwa' ? dict.rwaSource : dict.trendBandCandles}`;
+    hint.hidden = false;
+  }
 }
 
 /* ---------- levels ---------- */
@@ -1050,7 +1238,7 @@ function fcStatsPanel(f, dict) {
    field-level provenance the merged forecast already records, and a row whose
    field the sources never published simply gets no row — the same no-invented-
    numbers rule the rest of the card follows. */
-const FC_SOURCE_LABELS = { tipranks: 'TipRanks', cnn: 'CNN Markets' };
+const FC_SOURCE_LABELS = { tipranks: 'TipRanks', cnn: 'CNN Markets', rwa: 'Binance RWA' };
 
 function fcSourceChips(fields, provenance) {
   const srcs = [...new Set(fields.map(k => provenance?.[k]).filter(Boolean))];
