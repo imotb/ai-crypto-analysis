@@ -50,7 +50,10 @@ export const CRYPTOS = [
   { c: 'cardano', t: 'ADA', i: 'cardano', en: 'Cardano', fa: 'کاردانو', cg: 'cardano', cp: 'ada-cardano', tv: 'BINANCE:ADAUSDT' },
   { c: 'dogecoin', t: 'DOGE', i: 'dogecoin', en: 'Dogecoin', fa: 'دوج کوین', cg: 'dogecoin', cp: 'doge-dogecoin', tv: 'BINANCE:DOGEUSDT' },
   { c: 'tron', t: 'TRX', i: 'tron', en: 'TRON', fa: 'ترون', cg: 'tron', cp: 'trx-tron', tv: 'BINANCE:TRXUSDT' },
-  { c: 'toncoin', t: 'TON', i: 'toncoin', en: 'Toncoin', fa: 'تون کوین', cg: 'the-open-network', cp: 'ton-toncoin', tv: 'KRAKEN:TONUSDT' },
+  /* V5.7: the long-standing `ton-toncoin` id answers 404 on CoinPaprika (verified
+     2026-12-14), so it is dropped rather than kept as a doomed fallback — this row
+     still prices from Kraken, then CoinGecko. */
+  { c: 'toncoin', t: 'TON', i: 'toncoin', en: 'Toncoin', fa: 'تون کوین', cg: 'the-open-network', cp: null, tv: 'KRAKEN:TONUSDT' },
   { c: 'polkadot', t: 'DOT', i: 'polkadot', en: 'Polkadot', fa: 'پولکادات', cg: 'polkadot', cp: 'dot-polkadot', tv: 'BINANCE:DOTUSDT' },
   { c: 'avalanche-2', t: 'AVAX', i: 'avalanche', en: 'Avalanche', fa: 'آوالانچ', cg: 'avalanche-2', cp: 'avax-avalanche', tv: 'BINANCE:AVAXUSDT' },
   { c: 'polygon', t: 'POL', i: 'polygon', en: 'Polygon', fa: 'پالیگان', cg: 'matic-network', cp: 'matic-polygon', tv: 'BINANCE:POLUSDT' },
@@ -90,7 +93,9 @@ export const CRYPTOS = [
   { c: 'kusama', t: 'KSM', i: 'kusama', en: 'Kusama', fa: 'کوزاما', cg: 'kusama', cp: 'ksm-kusama', tv: 'OKX:KSMUSDT' },
   { c: 'aave', t: 'AAVE', i: 'aave', en: 'Aave', fa: 'آوه', cg: 'aave', cp: 'aave-new', tv: 'BINANCE:AAVEUSDT' },
   { c: 'aptos', t: 'APT', i: 'aptos', en: 'Aptos', fa: 'آپتوس', cg: 'aptos', cp: 'apt-aptos', tv: 'OKX:APTUSDT' },
-  { c: 'apex-token-2', t: 'APEX', i: 'apex-protocol', en: 'ApeX Protocol', fa: 'اپکس پروتکل', cg: 'apex-token-2', cp: 'apxp-apex-protocol', tv: 'BYBIT:APEXUSDT' },
+  /* V5.7: `apxp-apex-protocol` answers 404 (verified 2026-12-14) — ApeX is no
+     longer carried under that id, so `cp` is null instead of a dead fallback. */
+  { c: 'apex-token-2', t: 'APEX', i: 'apex-protocol', en: 'ApeX Protocol', fa: 'اپکس پروتکل', cg: 'apex-token-2', cp: null, tv: 'BYBIT:APEXUSDT' },
   { c: 'okb', t: 'OKB', i: 'okb', en: 'OKB', fa: 'او کی بی', cg: 'okb', cp: 'okb-okb', tv: 'OKX:OKBUSDT' },
   { c: 'notcoin', t: 'NOT', i: 'notcoin', en: 'Notcoin', fa: 'نات کوین', cg: 'notcoin', cp: 'not-notcoin', tv: 'OKX:NOTUSDT' },
   { c: 'optimism', t: 'OP', i: 'optimism', en: 'Optimism', fa: 'اپتیمیزم', cg: 'optimism', cp: 'op-optimism', tv: 'OKX:OPUSDT' },
@@ -103,7 +108,12 @@ export const CRYPTOS = [
   { c: 'arbitrum', t: 'ARB', i: 'arbitrum', en: 'Arbitrum', fa: 'آربیتروم', cg: 'arbitrum', cp: 'arb-arbitrum', tv: 'KUCOIN:ARBUSDT' },
   { c: 'pancakeswap-token', t: 'CAKE', i: 'pancakeswap-token', en: 'PancakeSwap', fa: 'پنکیک سواپ', cg: 'pancakeswap-token', cp: 'cake-pancakeswap', tv: 'CRYPTO:CAKEUSD' },
   { c: 'bittensor', t: 'TAO', i: 'bittensor', en: 'Bittensor', fa: 'بیتنسور', cg: 'bittensor', cp: 'tao-bittensor', tv: 'MEXC:TAOUSDT' },
-  { c: 'story-2', t: 'IP', i: 'story-2', en: 'Story', fa: 'استوری', cg: 'story-2', cp: 'ip-story', tv: 'KRAKEN:IPUSD' },
+  /* V5.7: `ip-story` still answers 200 but for a DIFFERENT coin — Paprika reports
+     symbol DATA at $0.0606, not Story's IP (verified 2026-12-14).
+     `ip-story-protocol` and `story-2` both answer 404, so no id here resolves to
+     IP and `cp` is null: a wrong-coin fallback is worse than none, because it
+     would silently price the panel with someone else's ticker. */
+  { c: 'story-2', t: 'IP', i: 'story-2', en: 'Story', fa: 'استوری', cg: 'story-2', cp: null, tv: 'KRAKEN:IPUSD' },
   { c: 'binance-staked-sol', t: 'BNSOL', i: 'binance-staked-sol', en: 'Binance Staked SOL', fa: 'بایننس استیکد سول', cg: 'binance-staked-sol', cp: 'bnsol-binance-staked-sol', tv: 'BINANCE:BNSOLUSDT' },
   { c: 'sky', t: 'SKY', i: 'sky', en: 'Sky', fa: 'اسکای', cg: 'sky', cp: 'sky-sky', tv: 'OKX:SKYUSDT' },
   { c: 'official-trump', t: 'TRUMP', i: 'official-trump', en: 'Official Trump', fa: 'آفیشال ترامپ', cg: 'official-trump', cp: 'trump-official-trump', tv: 'MEXC:TRUMPUSDT' },
@@ -126,12 +136,16 @@ export const CRYPTOS = [
      the widget would only show TradingView's own "symbol doesn't exist" error, so
      the UI renders its clean chart-unavailable panel instead. Price/history,
      indicators and the AI report still work normally for these assets. */
-  { c: 'fasttoken', t: 'FTN', i: 'fasttoken', en: 'Fasttoken', fa: 'فست توکن', cg: 'fasttoken', cp: 'ftn-fasttoken', tv: 'MEXC:FTNUSDT', tvUnavailable: true },
+  /* V5.7: `ftn-fasttoken` answers 404 (verified 2026-12-14); `cp` is null so the
+     fallback chain stops pretending a Paprika listing exists. */
+  { c: 'fasttoken', t: 'FTN', i: 'fasttoken', en: 'Fasttoken', fa: 'فست توکن', cg: 'fasttoken', cp: null, tv: 'MEXC:FTNUSDT', tvUnavailable: true },
   { c: 'dash', t: 'DASH', i: 'dash', en: 'Dash', fa: 'دش', cg: 'dash', cp: 'dash-dash', tv: 'BINANCE:DASHUSDT' },
   { c: 'reserve-rights-token', t: 'RSR', i: 'reserve-rights-token', en: 'Reserve Rights', fa: 'ریورس رایت', cg: 'reserve-rights-token', cp: 'rsr-reserve-rights', tv: 'KUCOIN:RSRUSDT' },
   { c: 'digibyte', t: 'DGB', i: 'digibyte', en: 'DigiByte', fa: 'دیجی بایت', cg: 'digibyte', cp: 'dgb-digibyte', tv: 'KUCOIN:DGBUSDT' },
   { c: 'audius', t: 'AUDIO', i: 'audius', en: 'Audius', fa: 'آدیوس', cg: 'audius', cp: 'audio-audius', tv: 'BINANCE:AUDIOUSDT' },
-  { c: 'x-empire', t: 'X', i: 'x-empire', en: 'X Empire', fa: 'ایکس امپایر', cg: 'x-empire', cp: 'x-x-empire', tv: 'KUCOIN:XUSDT', tvUnavailable: true },
+  /* V5.7: `x-x-empire` answers 404 (verified 2026-12-14) — no Paprika listing, so
+     the third price source is skipped for this row entirely. */
+  { c: 'x-empire', t: 'X', i: 'x-empire', en: 'X Empire', fa: 'ایکس امپایر', cg: 'x-empire', cp: null, tv: 'KUCOIN:XUSDT', tvUnavailable: true },
   { c: 'kava', t: 'KAVA', i: 'kava', en: 'Kava', fa: 'کاوا', cg: 'kava', cp: 'kava-kava', tv: 'BINANCE:KAVAUSDT' },
   { c: 'stepn', t: 'GMT', i: 'stepn', en: 'Stepn', fa: 'استپن', cg: 'stepn', cp: 'gmt-gmt', tv: 'OKX:GMTUSDT' },
   { c: 'dogwifcoin', t: 'WIF', i: 'dogwifcoin', en: 'dogwifhat', fa: 'داگ ویف هت', cg: 'dogwifhat', cp: 'wif-dogwifhat', tv: 'OKX:WIFUSDT' },
@@ -162,28 +176,37 @@ export const CRYPTOS = [
   /* Tokenized Take-Two — issued by Backpack Securities, NOT a Backed xStock:
      Backed's TTWOx (take-two-interactive-software-xstock) is a dead CoinGecko
      listing (empty simple/price, 0 market_chart points) with no exchange pair,
-     so it would fail all three price sources. `cp` is null because CoinPaprika
-     has no tokenized TTWO at all, and no crypto venue lists a TTWO pair on
-     TradingView, so the chart falls back to the NASDAQ underlying. */
-  { c: 'take-two-interactive-software-backpack-securities', t: 'TTWO', i: 'TTWO', en: 'Take-Two Interactive (Tokenized)', fa: 'تیک-تو اینتراکتیو استاک', cg: 'take-two-interactive-software-backpack-securities', cp: null, tv: 'NASDAQ:TTWO' },
+     so it would fail all three price sources. No crypto venue lists a TTWO pair
+     on TradingView, so the chart falls back to the NASDAQ underlying.
+     V5.7: Paprika carries no tokenised-TTWO row under the Backpack issuer (its
+     `take-two-interactive-software-backpack-securities` id answers 404), but it does
+     list the same underlying from Coinbase, so `cp` points there — Paprika groups
+     tokenised assets by underlying company. TTWOC $228.89 vs the same token's
+     $229.79 on CoinGecko (-0.39%), verified 2026-12-14; fallback price only. */
+  { c: 'take-two-interactive-software-backpack-securities', t: 'TTWO', i: 'TTWO', en: 'Take-Two Interactive (Tokenized)', fa: 'تیک-تو اینتراکتیو استاک', cg: 'take-two-interactive-software-backpack-securities', cp: 'ttwoc-take-two-interactive-software-coinbase-tokenized-stock', tv: 'NASDAQ:TTWO' },
   /* Added in V5.3 — ids verified against CoinGecko/CoinPaprika/TradingView on 2026-11-26.
      ANTX has young history (~9d token age, full equity forecast via ANT).
      KAG is not listed on TradingView, so its chart falls back to silver spot (OANDA:XAGUSD). */
   { c: 'tether-gold', t: 'XAUT', i: 'tether-gold', en: 'Tether Gold', fa: 'طلا (تتر گلد)', cg: 'tether-gold', cp: 'xaut-tether-gold', tv: 'BINANCE:XAUTUSDT' },
   { c: 'kinesis-silver', t: 'KAG', i: 'kinesis-silver', en: 'Kinesis Silver', fa: 'نقره (کینسیس سیلور)', cg: 'kinesis-silver', cp: 'kag-kinesis-silver', tv: 'OANDA:XAGUSD' },
   { c: 'microsoft-xstock', t: 'MSFTX', i: 'microsoft-xstock', en: 'Microsoft xStock', fa: 'مایکروسافت استاک', cg: 'microsoft-xstock', cp: 'msftx-microsoft-tokenized-stock-xstock', tv: 'CRYPTO:MSFTXUSD' },
-  { c: 'anthropic-xstock', t: 'ANTX', i: 'anthropic-xstock', en: 'Anthropic xStock', fa: 'آنتروپیک استاک', cg: 'anthropic-xstock', cp: null, tv: 'KUCOIN:ANTXUSDT' },
+  /* V5.7: the xStocks ANTX slug answers 404 on Paprika, but the same underlying
+     (the private Anthropic company) is listed from Coinbase — ANTC $118.31 against
+     $118.69 for ANTX on CoinGecko (-0.32%), verified 2026-12-14. Fallback only. */
+  { c: 'anthropic-xstock', t: 'ANTX', i: 'anthropic-xstock', en: 'Anthropic xStock', fa: 'آنتروپیک استاک', cg: 'anthropic-xstock', cp: 'antc-anthropic-coinbase-tokenized-stock', tv: 'KUCOIN:ANTXUSDT' },
   { c: 'international-business-machines-xstock', t: 'IBMX', i: 'international-business-machines-xstock', en: 'IBM xStock', fa: 'آیبیام استاک', cg: 'international-business-machines-xstock', cp: 'ibmx-international-business-machines-tokenized-stock-xstock', tv: 'CRYPTO:IBMXUSD' },
   { c: 'spacex-bstocks-tokenized-stock', t: 'SPCXB', i: 'spacex-bstocks-tokenized-stock', en: 'SpaceX (bStocks Tokenized)', fa: 'اسپیسایکس استاک', cg: 'spacex-bstocks-tokenized-stock', cp: 'spcxb-spacex-tokenized-bstocks', tv: 'BINANCE:SPCXBUSDT' },
   /* Added in V5.4 — INTCX, verified against the live APIs on 2026-11-28.
      CoinGecko's slug is `intel-xstock` (the TrustWallet page path
-     `intel-tokenized-stock-xstock` does NOT exist as a CoinGecko id), and
-     CoinPaprika has no INTCX listing at all, hence `cp: null` like ANTX.
+     `intel-tokenized-stock-xstock` does NOT exist as a CoinGecko id), and no
+     Paprika id was found for it then — V5.7 verified
+     `intcx-intel-tokenized-stock-xstock` live (INTCX $55.14 against $54.60 for the
+     same token on CoinGecko, +0.99%), so `cp` is no longer null.
      Kraken/Binance/MEXC/Gate/Bybit carry no INTCX pair; the only spot venue is
      KuCoin under its "Stocks" market, so the chart pins KUCOIN:INTCXUSDT
      (verified via the TradingView scanner: "Intel xStock / Tether"). The full
      equity forecast still arrives by mapping INTCX -> INTC on TipRanks/CNN. */
-  { c: 'intel-xstock', t: 'INTCX', i: 'intel-xstock', en: 'Intel xStock', fa: 'اینتل استاک', cg: 'intel-xstock', cp: null, tv: 'KUCOIN:INTCXUSDT' },
+  { c: 'intel-xstock', t: 'INTCX', i: 'intel-xstock', en: 'Intel xStock', fa: 'اینتل استاک', cg: 'intel-xstock', cp: 'intcx-intel-tokenized-stock-xstock', tv: 'KUCOIN:INTCXUSDT' },
   /* Added in V5.6 — five bStocks (B suffix on BNB Smart Chain), the tokens the
      owner actually holds in Trust Wallet. Every field was re-checked against the
      live APIs on 2026-12-13:
@@ -194,9 +217,13 @@ export const CRYPTOS = [
        • CoinGecko ids are NOT uniform for bStocks (compare tesla-bstocks-… vs
          nvidia-bstocks), so each id came from /search?query=<T> and was confirmed
          with /coins/markets.
-       • CoinPaprika: only PLTRB and AMDB have a listing with a live USD quote;
-         COINB/NFLXB/ORCLB are absent (search returns nothing and the guessed
-         ids answer 404), hence cp: null per row below.
+       • CoinPaprika: PLTRB and AMDB are listed under their own bStock ids (both
+         still 200 with a live USD quote, re-verified 2026-12-14). COINB/NFLXB/
+         ORCLB have no bStock row on Paprika at all — their guessed ids answer 404
+         and a search for the token finds nothing. Paprika does group tokenised
+         assets by UNDERLYING company, so V5.7 points those three at the xStocks
+         listing of the same company; every one is inside 3% of the Binance pair.
+         `cp` is a fallback price source only — the Binance pair stays primary.
        • Fundamentals come from the public RWA feed; NFLXB is stamped
          assetType=null there, which is why rwa.js now trusts an exact-token row
          whatever its assetType (dynamic/ai still returns P/E 17.21 and a
@@ -206,11 +233,11 @@ export const CRYPTOS = [
      inverse tokens, the five HK listings (no Binance pair, no Paprika row, no
      bapi equity), BRKBB (no Binance spot pair) and CSCOB (absent from the
      bStocks asset list entirely). */
-  { c: 'coinbase-bstocks-tokenized-stock', t: 'COINB', i: 'coinbase-bstocks', en: 'Coinbase (bStocks)', fa: 'کوین‌بیس استاک (bStocks)', cg: 'coinbase-bstocks-tokenized-stock', cp: null /* Paprika has no COINB listing: search returns Coinbase Wrapped BTC instead */, tv: 'BINANCE:COINBUSDT' },
+  { c: 'coinbase-bstocks-tokenized-stock', t: 'COINB', i: 'coinbase-bstocks', en: 'Coinbase (bStocks)', fa: 'کوین‌بیس استاک (bStocks)', cg: 'coinbase-bstocks-tokenized-stock', cp: 'coinx-coinbase-tokenized-stock-xstock' /* no COINB row on Paprika (404, verified 2026-12-14); COINX is the same underlying from xStocks — $98.83 vs Binance COINB $98.94 (-0.11%); fallback price source only */, tv: 'BINANCE:COINBUSDT' },
   { c: 'palantir-technologies-bstocks-tokenized-stock', t: 'PLTRB', i: 'palantir-bstocks', en: 'Palantir (bStocks)', fa: 'پالانتیر استاک (bStocks)', cg: 'palantir-technologies-bstocks-tokenized-stock', cp: 'pltrb-palantir-technologies-bstocks-tokenized-stock', tv: 'BINANCE:PLTRBUSDT' },
-  { c: 'netflix-bstocks-tokenized-stock', t: 'NFLXB', i: 'netflix-bstocks', en: 'Netflix (bStocks)', fa: 'نتفلیکس استاک (bStocks)', cg: 'netflix-bstocks-tokenized-stock', cp: null /* Paprika search for NFLXB returns zero currencies */, tv: 'BINANCE:NFLXBUSDT' },
+  { c: 'netflix-bstocks-tokenized-stock', t: 'NFLXB', i: 'netflix-bstocks', en: 'Netflix (bStocks)', fa: 'نتفلیکس استاک (bStocks)', cg: 'netflix-bstocks-tokenized-stock', cp: 'nflxx-netflix-tokenized-stock-xstock' /* no NFLXB row on Paprika (404, verified 2026-12-14); NFLXX is the same underlying from xStocks — $62.50 vs Binance NFLXB $62.37 (+0.21%); the Coinbase twin NFLXC ($62.38) was the runner-up */, tv: 'BINANCE:NFLXBUSDT' },
   { c: 'advanced-micro-devices-bstocks-tokenized-stock', t: 'AMDB', i: 'amd-bstocks', en: 'AMD (bStocks)', fa: 'ای‌ام‌دی استاک (bStocks)', cg: 'advanced-micro-devices-bstocks-tokenized-stock', cp: 'amdb-advanced-micro-devices-bstocks-tokenized-stock', tv: 'BINANCE:AMDBUSDT' },
-  { c: 'oracle-bstocks-tokenized-stock', t: 'ORCLB', i: 'oracle-bstocks', en: 'Oracle (bStocks)', fa: 'اوراکل استاک (bStocks)', cg: 'oracle-bstocks-tokenized-stock', cp: null /* Paprika search for ORCLB returns zero currencies */, tv: 'BINANCE:ORCLBUSDT' },
+  { c: 'oracle-bstocks-tokenized-stock', t: 'ORCLB', i: 'oracle-bstocks', en: 'Oracle (bStocks)', fa: 'اوراکل استاک (bStocks)', cg: 'oracle-bstocks-tokenized-stock', cp: 'orclx-oracle-tokenized-stock-xstock' /* no ORCLB row on Paprika (404, verified 2026-12-14); ORCLX is the same underlying from xStocks — $98.62 vs Binance ORCLB $99.86 (-1.24%); fallback price source only */, tv: 'BINANCE:ORCLBUSDT' },
 ];
 
 export function cryptoInfo(slug, language) {
