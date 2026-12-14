@@ -57,7 +57,7 @@ function num(v) {
 }
 
 /* The endpoint answers with ~2,300 wrappers for ~700 companies. Only the
-   companies this panel can analyse are kept, so the cached map is 18 entries
+   companies this panel can analyse are kept, so the cached map is 23 entries
    instead of a 150 KB blob in sessionStorage. */
 const ANALYSABLE = {};
 for (const [token, ticker] of Object.entries(TOKENIZED_STOCKS)) {
