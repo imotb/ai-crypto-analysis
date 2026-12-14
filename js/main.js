@@ -10,6 +10,8 @@ import { runWebSearch } from './services/websearch.js';
 import { runAnalystForecast } from './services/forecast.js';
 /* Keyless Binance RWA: equity fundamentals + US session state for xStocks only. */
 import { rwaForStock } from './services/rwa.js';
+/* Panel-internal 200-day RS percentile — tokenized stocks only, never throws. */
+import { panelRelativeStrength } from './services/relstrength.js';
 import { computeAllIndicators, computeTrendTemplate } from './analysis/indicators.js';
 import { buildPrompt } from './analysis/promptBuilder.js';
 import { initRipple, applyTheme, toast, revealCards } from './ui/fx.js';
@@ -236,13 +238,16 @@ async function startAnalysis() {
     /* Keyless, CORS-open Binance RWA (equity fundamentals + US session state).
        It runs beside the quote so its latency is free, resolves to nulls for
        plain crypto, and can never break the run. */
-    const [quote, historical, rwa] = await Promise.all([
+    const [quote, historical, rwa, rs] = await Promise.all([
       fetchRealTimeData(info, { apiKey: state.webSearchKey || null }),
       fetchHistoricalData(info, { apiKey: state.webSearchKey || null }).catch(e => {
         console.warn('Historical data failed:', e);
         return [];
       }),
       rwaForStock(info),
+      /* Rides along so its CoinGecko latency is free. Returns null — without a
+         request — for anything outside TOKENIZED_STOCKS. */
+      panelRelativeStrength(info),
     ]);
     const filled = await enrichFromCoinGecko(info, quote);
     // Prompt builder and views read quote fields at the top level of cryptoData
@@ -281,6 +286,10 @@ async function startAnalysis() {
     state.data.trendTemplate = computeTrendTemplate(historical, {
       week52Low: state.data.fundamentals?.week52Low,
       week52High: state.data.fundamentals?.week52High,
+      /* Only tokenized stocks ever get a number (relstrength.js gates on
+         TOKENIZED_STOCKS), so a cryptocurrency keeps criterion #8 unknown. */
+      relativeStrength: rs?.rs ?? null,
+      relativeStrengthSample: rs?.sample ?? null,
     });
     views.renderTrendTemplate(state.data.trendTemplate, state.lang);
     if (historical.length >= 2) {
