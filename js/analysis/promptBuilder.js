@@ -410,9 +410,12 @@ function buildTrendBlock(tt) {
     ];
     let block = [head, ...detailed, ...tail].join('\n');
     /* Too wide for the budget: keep the ids and verdicts (still machine data)
-       and drop the numbers rather than truncating the rule mid-sentence. */
+       and drop the numbers rather than truncating the rule mid-sentence. Row 8 is
+       the exception — its RS percentile is a single number the model cannot get
+       from anywhere else, so it survives the compaction. */
     if (block.length > TREND_BLOCK_LIMIT) {
-        block = [head, ...tt.checks.map(c => `${c.id} ${verdict(c.pass)}`), ...tail].join('\n');
+        const rs = tt.values?.relativeStrength;
+        block = [head, ...tt.checks.map(c => `${c.id} ${verdict(c.pass)}${c.id === 8 && Number.isFinite(rs) ? ` RS ${rs}/100` : ''}`), ...tail].join('\n');
     }
     return block.slice(0, TREND_BLOCK_LIMIT);
 }
