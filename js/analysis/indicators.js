@@ -494,9 +494,16 @@ export function computeTrendTemplate(candles, extras = {}) {
   const highFloor = week52High * 0.75;
   add(7, price >= highFloor, `${fmt(price)} vs 75% of high ${fmt(highFloor)}`);
 
-  const rs = toNum(extras.relativeStrength);
-  add(8, rs === null ? 'unknown' : rs >= 70, rs === null ? '' : `RS ${rs}`,
-    rs === null ? { key: 'ttNoRs', args: null, en: 'no free relative-strength source in this panel' } : null);
+  /* Not `toNum`: Number(null) is 0, which would hand every cryptocurrency a real
+     RS of 0 (and a FAIL verdict) instead of the honest `unknown`. Only an actual
+     finite number counts as a supplied percentile. */
+  const rs = Number.isFinite(extras.relativeStrength) ? Number(extras.relativeStrength) : null;
+  const rsSample = Number.isFinite(extras.relativeStrengthSample) ? Number(extras.relativeStrengthSample) : null;
+  add(8, rs === null ? 'unknown' : rs >= 70,
+    rs === null ? '' : `RS ${rs}/100${rsSample ? ` (of ${rsSample})` : ''}`,
+    rs === null
+      ? { key: 'ttNoRs', args: null, en: 'no free relative-strength source in this panel' }
+      : { key: 'ttRsProxy', args: null, en: 'percentile of the 200-day return across the tokenized-stock rows tracked by this panel, not the IBD RS rating' });
 
   const passCount = checks.filter(c => c.pass === true).length;
   const core = [0, 1, 2, 3, 4].every(i => checks[i].pass === true);
@@ -516,6 +523,6 @@ export function computeTrendTemplate(candles, extras = {}) {
     checks,
     stage,
     passCount,
-    values: { price, sma50, sma150, sma200, sma200Prev, week52Low, week52High, bandSource, bandPos, candles: enough },
+    values: { price, sma50, sma150, sma200, sma200Prev, week52Low, week52High, bandSource, bandPos, candles: enough, relativeStrength: rs },
   };
 }
