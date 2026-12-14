@@ -178,12 +178,21 @@ export const CRYPTOS = [
      listing (empty simple/price, 0 market_chart points) with no exchange pair,
      so it would fail all three price sources. No crypto venue lists a TTWO pair
      on TradingView, so the chart falls back to the NASDAQ underlying.
-     V5.7: Paprika carries no tokenised-TTWO row under the Backpack issuer (its
-     `take-two-interactive-software-backpack-securities` id answers 404), but it does
-     list the same underlying from Coinbase, so `cp` points there — Paprika groups
-     tokenised assets by underlying company. TTWOC $228.89 vs the same token's
-     $229.79 on CoinGecko (-0.39%), verified 2026-12-14; fallback price only. */
-  { c: 'take-two-interactive-software-backpack-securities', t: 'TTWO', i: 'TTWO', en: 'Take-Two Interactive (Tokenized)', fa: 'تیک-تو اینتراکتیو استاک', cg: 'take-two-interactive-software-backpack-securities', cp: 'ttwoc-take-two-interactive-software-coinbase-tokenized-stock', tv: 'NASDAQ:TTWO' },
+     V5.7: Paprika has no tokenised-TTWO row under the Backpack issuer
+     (`take-two-interactive-software-backpack-securities` answers 404), but it lists
+     the same underlying from Coinbase, so `cp` points there.
+     V5.7.1: the id first chosen —
+     `ttwoc-take-two-interactive-software-coinbase-tokenized-stock` — answers 404
+     {"error":"id not found"} (verified 2026-12-14 from two separate networks). The
+     live one is `ttwoc-take-two-interactive-software-inc-tokenized-stock-coinbase`:
+     200, symbol TTWOC, $223.29 against the same token's $223.08 on CoinGecko
+     (+0.09%) and $222.82 for the NASDAQ underlying on Yahoo (+0.21%).
+     WARNING for the next editor: Paprika's tokenised-stock ids are NOT uniform —
+     Alphabet's Coinbase row is `googlc-alphabet-coinbase-tokenized-stock` (issuer tag
+     last) while Take-Two's carries "inc" and ends `-tokenized-stock-coinbase`. Never
+     pattern-guess one: resolve with GET /v1/search/?q=<query>&c=currencies, then
+     confirm with GET /v1/tickers/<id>. 402 = quota, not absence; only 404 kills an id. */
+  { c: 'take-two-interactive-software-backpack-securities', t: 'TTWO', i: 'TTWO', en: 'Take-Two Interactive (Tokenized)', fa: 'تیک-تو اینتراکتیو استاک', cg: 'take-two-interactive-software-backpack-securities', cp: 'ttwoc-take-two-interactive-software-inc-tokenized-stock-coinbase', tv: 'NASDAQ:TTWO' },
   /* Added in V5.3 — ids verified against CoinGecko/CoinPaprika/TradingView on 2026-11-26.
      ANTX has young history (~9d token age, full equity forecast via ANT).
      KAG is not listed on TradingView, so its chart falls back to silver spot (OANDA:XAGUSD). */
@@ -194,7 +203,17 @@ export const CRYPTOS = [
      (the private Anthropic company) is listed from Coinbase — ANTC $118.31 against
      $118.69 for ANTX on CoinGecko (-0.32%), verified 2026-12-14. Fallback only. */
   { c: 'anthropic-xstock', t: 'ANTX', i: 'anthropic-xstock', en: 'Anthropic xStock', fa: 'آنتروپیک استاک', cg: 'anthropic-xstock', cp: 'antc-anthropic-coinbase-tokenized-stock', tv: 'KUCOIN:ANTXUSDT' },
-  { c: 'international-business-machines-xstock', t: 'IBMX', i: 'international-business-machines-xstock', en: 'IBM xStock', fa: 'آیبیام استاک', cg: 'international-business-machines-xstock', cp: 'ibmx-international-business-machines-tokenized-stock-xstock', tv: 'CRYPTO:IBMXUSD' },
+  /* V5.7.1: `ibmx-international-business-machines-tokenized-stock-xstock` answers
+     404 {"error":"id not found"} on /v1/tickers (verified 2026-12-14) even though
+     /v1/coins still returns the record — it is flagged `is_active:false`, rank 0, so
+     Paprika keeps the listing but publishes no quote for it. `cp` is null rather than
+     a fallback that can never answer.
+     If an IBM fallback is wanted later, /v1/search/?q=IBM&c=currencies returns three
+     ACTIVE same-underlying rows: `ibm-international-business-machines-backpack-securities`
+     (IBM), `ibmon-ibm-tokenized-stock-ondo` (IBMON) and `ribm-ibm-tokenized-stock-reality`
+     (RIBM) — none was adopted here because this pass is scope-limited, and the row still
+     prices from its primary venue CRYPTO:IBMXUSD, then CoinGecko. */
+  { c: 'international-business-machines-xstock', t: 'IBMX', i: 'international-business-machines-xstock', en: 'IBM xStock', fa: 'آیبیام استاک', cg: 'international-business-machines-xstock', cp: null, tv: 'CRYPTO:IBMXUSD' },
   { c: 'spacex-bstocks-tokenized-stock', t: 'SPCXB', i: 'spacex-bstocks-tokenized-stock', en: 'SpaceX (bStocks Tokenized)', fa: 'اسپیسایکس استاک', cg: 'spacex-bstocks-tokenized-stock', cp: 'spcxb-spacex-tokenized-bstocks', tv: 'BINANCE:SPCXBUSDT' },
   /* Added in V5.4 — INTCX, verified against the live APIs on 2026-11-28.
      CoinGecko's slug is `intel-xstock` (the TrustWallet page path
